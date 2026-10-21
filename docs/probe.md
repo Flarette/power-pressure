@@ -203,7 +203,9 @@ Write these down whenever they appear:
   probe counted it as finished.
 - `FF02 callback, unattributed, status ...`: a write callback after a timeout in this connection,
   which may belong to an earlier write.
-- `FF02 write done in ... ms, status ...` after the fifth write of a connection: a write failed.
+- `FF02 write done in ... ms, status ...`: status `0` means the write succeeded; any other status
+  means it failed. Successful writes are logged for the first five after connecting or resuming;
+  after that, only failed ones are.
 - `FF02 write callback with no write pending, status ...`: the watch reported a write the probe
   wasn't waiting for.
 - `disconnected after ... s`, and any `connected` line that follows it without START: the watch
