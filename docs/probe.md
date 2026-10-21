@@ -90,21 +90,24 @@ This run answers questions 2, 3, 6, 7, and 8. Steps 1, 8, 9, and 10 are its slee
 1. Write down the `saved ... as probe-scan: START connects` line.
 1. Press START. Write down these lines as they appear:
    - `connect to ...`
-   - `connection state 1, same device yes` or `no`, then `connected ... ms after connect`. If they
-     don't appear within 15 seconds, write that down, press START to end the connection, and press
-     START again once.
+   - `connection state 1, same device yes` or `no`, or `same device: no pair`, then
+     `connected ... ms after connect`. If they don't appear within 15 seconds, write that down,
+     press START to end the connection, and press START again once.
    - `CCCD callback, same device yes` or `no`, then `notifications on` or a
      `CCCD write, status ...` line.
    - `send #1, nothing heard yet`.
    - `FF02 write done in ... ms, status ...`, or `write still pending ... ms` and then
-     `no FF02 write callback in 5 s`.
+     `no FF02 write callback within 5 s`.
    - `FF01 callback, same device yes` or `no`.
    - Every `reply ... after send #n` and `no reply in ... ms, send #n` line, up to the first reply
      or `no reply after 4 sends`.
    - The readings line, for example `26.08 V, -7.54 A, 37%`.
-1. If the log shows `no FF02 write callback in 5 s`, write it down: writes without response never
-   call back on this watch, and WP8 needs that. The probe logs the line once per connection,
-   counts each such write as finished after 5 seconds, and keeps polling.
+1. If the log shows `no FF02 write callback within 5 s`, write it down; WP8 needs it. It means only
+   that no callback came within 5 seconds for that write. The probe logs the line once per
+   connection, counts the write as finished, and keeps polling. Then write down whether any
+   callback arrives later: `FF02 write done ...` or `FF02 callback, unattributed, status ...`. After
+   a timeout, the probe can't tell which write a callback belongs to, so it logs each one as
+   unattributed until the next connection.
 1. Let it poll for 30 seconds. Write down the size list in each `reply` line, for example the
    `20+14` in `reply 34 B in 20+14 B, 180 ms after send #1`, and every `partial` line.
 1. **Sleep part:** tap the screen once. The log shows `polling paused: tap resumes`.
@@ -180,11 +183,13 @@ This run answers question 4.
 | 5. Does the BMS advertise while the phone app is connected to it? | 2 | `scan: ... adv, last ... s ago` and `adv` lines while the phone app is connected |
 | 6. Do replies arrive as notifications of 20 bytes or fewer? | 1 | `reply ... B in 20+14 B, ...` and `partial ... B in ...`: yes when every number in the lists is 20 or less |
 | 7. Does the first request after the BMS sleeps get an answer, or does it need a resend? | 1 | After `send #1, nothing heard yet` and after `send #1, BMS quiet ... s`, one of three outcomes: **the write failed**, shown by `FF02 write done in ... ms, status` with a status other than `0`, or an `error FF02 requestWrite` or `error write` line; **the write succeeded but the BMS never replied**, shown by `FF02 write done ..., status 0` and then `no reply after 4 sends`; or **the BMS replied after send #n**, shown by `reply ... after send #n`, where `#1` means no resend |
-| 8. Is the Device in the callbacks the same object as the one `pairDevice` returned? | 1, 3 | `connection state ..., same device yes/no`, `CCCD callback, same device yes/no`, and `FF01 callback, same device yes/no` |
+| 8. Is the Device in the callbacks the same object as the one `pairDevice` returned? | 1, 3 | `connection state ..., same device yes/no`, `CCCD callback, same device yes/no`, and `FF01 callback, same device yes/no`; `same device: no pair` means nothing was paired, so it doesn't answer the question |
 
-For question 7, `no FF02 write callback in 5 s` means that writes without response never call
-back on this watch. Write it down; WP8 needs it. After that line, a `no reply after 4 sends`
-shows that the BMS never replied, but not whether the writes reached it.
+For question 7, `no FF02 write callback within 5 s` means only that no callback came within 5
+seconds for that write, not that writes without response never call back. Write it down, and
+write down whether any callback, attributed or not, arrives later; WP8 needs both. After that
+line, a `no reply after 4 sends` shows that the BMS never replied, but not whether the writes
+reached it.
 
 ## Other lines to copy
 
@@ -194,8 +199,10 @@ Write these down whenever they appear:
 - `scan state ..., status ...`: the scan started or stopped. Status `0` means success.
 - `CCCD write, status ...`: turning on notifications failed.
 - `write still pending ... ms`: the watch hadn't reported a write 2 seconds after it was sent.
-- `no FF02 write callback in 5 s`: the watch never reported a write without response, so the
+- `no FF02 write callback within 5 s`: no callback came within 5 seconds for a write, so the
   probe counted it as finished.
+- `FF02 callback, unattributed, status ...`: a write callback after a timeout in this connection,
+  which may belong to an earlier write.
 - `FF02 write done in ... ms, status ...` after the fifth write of a connection: a write failed.
 - `FF02 write callback with no write pending, status ...`: the watch reported a write the probe
   wasn't waiting for.

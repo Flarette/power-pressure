@@ -21,8 +21,8 @@ class Probe {
     static const REPLY_MS = 2000;
     static const SENDS = 4;
     static const POLL_MS = 5000;
-    // A write with no onCharacteristicWrite by then counts as finished; one poll apart, two writes
-    // can't overlap.
+    // A write with no onCharacteristicWrite after this long counts as finished. Matching the poll
+    // interval is a scheduling choice; it doesn't prove that two writes can't overlap.
     static const WRITE_TIMEOUT_MS = 5000;
 
     // Oldest first; each line starts with the seconds since start.
@@ -61,9 +61,10 @@ class Probe {
     private var writePending as Boolean = false;
     private var writeMs as Number = 0;
     private var pendingLogged as Boolean = false;
-    // Whether this connection logged a write timeout; later ones clear the flag silently.
-    private var timeoutLogged as Boolean = false;
-    // FF02 writes completed in this connection.
+    // Set by a connection's first write timeout. A later callback may belong to an earlier write, so
+    // from then on callbacks are logged unattributed and only the timeout clears a pending write.
+    private var timedOut as Boolean = false;
+    // FF02 writes completed since the connection started or polling last resumed.
     private var writesDone as Number = 0;
     // Errors BleLink reported, so send() can tell a write that failed at once.
     private var errors as Number = 0;
@@ -144,6 +145,9 @@ class Probe {
                 dropPartial();
             }
             log(polling ? "polling on" : "polling paused: tap resumes");
+            if (polling) {
+                writesDone = 0;
+            }
             // While a write is pending, tick() sends the request once it finishes.
             if (polling && !writePending) {
                 request();
@@ -227,9 +231,9 @@ class Probe {
         var now = System.getTimer();
         if (ready && writePending && now - writeMs >= WRITE_TIMEOUT_MS) {
             writePending = false;
-            if (!timeoutLogged) {
-                timeoutLogged = true;
-                log("no FF02 write callback in 5 s");
+            if (!timedOut) {
+                timedOut = true;
+                log("no FF02 write callback within 5 s");
             }
         }
         // A resend or a poll waits for the pending write's callback, or for its timeout.
@@ -272,7 +276,7 @@ class Probe {
         connectedMs = now;
         writePending = false;
         writesDone = 0;
-        timeoutLogged = false;
+        timedOut = false;
         log("connected " + (now - connectMs) + " ms after connect");
         link.enableNotifications();
     }
@@ -305,9 +309,14 @@ class Probe {
         }
     }
 
-    // FF02's onCharacteristicWrite: logged for a connection's first 5 writes, then when one fails.
+    // FF02's onCharacteristicWrite: logged for the first 5 writes after connecting or resuming, then
+    // when one fails.
     function onWriteDone(status as BluetoothLowEnergy.Status) as Void {
         var now = System.getTimer();
+        if (timedOut) {
+            log("FF02 callback, unattributed, status " + status);
+            return;
+        }
         if (!writePending) {
             log("FF02 write callback with no write pending, status " + status);
             return;
@@ -421,6 +430,8 @@ class Probe {
 class ProbeLink extends BleLink {
 
     private var probe as Probe;
+    // From connect until release or a failed pairDevice: whether BleLink holds a paired device.
+    private var pairing as Boolean = false;
     // Whether this connection's first CCCD and FF01 callbacks were checked (question 8).
     private var descriptorChecked as Boolean = false;
     private var chunkChecked as Boolean = false;
@@ -430,10 +441,20 @@ class ProbeLink extends BleLink {
         BleLink.initialize();
     }
 
+    function connect(handle as Handle) as Void {
+        pairing = true;
+        BleLink.connect(handle);
+    }
+
+    function release() as Void {
+        pairing = false;
+        BleLink.release();
+    }
+
     // Question 8: whether the Device in a callback is the object pairDevice returned.
     function onConnectedStateChanged(device as BluetoothLowEnergy.Device,
             state as BluetoothLowEnergy.ConnectionState) as Void {
-        probe.log("connection state " + state + ", same device " + (owns(device) ? "yes" : "no"));
+        probe.log("connection state " + state + ", " + sameDevice(device));
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
             descriptorChecked = false;
             chunkChecked = false;
@@ -456,7 +477,7 @@ class ProbeLink extends BleLink {
         if (!descriptorChecked) {
             descriptorChecked = true;
             var device = descriptor.getCharacteristic().getService().getDevice();
-            probe.log("CCCD callback, same device " + (owns(device) ? "yes" : "no"));
+            probe.log("CCCD callback, " + sameDevice(device));
         }
         if (status != BluetoothLowEnergy.STATUS_SUCCESS) {
             probe.log("CCCD write, status " + status);
@@ -469,7 +490,7 @@ class ProbeLink extends BleLink {
         if (!chunkChecked) {
             chunkChecked = true;
             var device = characteristic.getService().getDevice();
-            probe.log("FF01 callback, same device " + (owns(device) ? "yes" : "no"));
+            probe.log("FF01 callback, " + sameDevice(device));
         }
         BleLink.onCharacteristicChanged(characteristic, value);
     }
@@ -496,6 +517,14 @@ class ProbeLink extends BleLink {
     }
 
     protected function failed(call as String, message as String or Null) as Void {
+        if (call.equals("pairDevice")) {
+            pairing = false;
+        }
         probe.error(call, message);
+    }
+
+    // owns() is false whenever nothing is paired, so that case gets its own answer.
+    private function sameDevice(device as BluetoothLowEnergy.Device) as String {
+        return pairing ? "same device " + (owns(device) ? "yes" : "no") : "same device: no pair";
     }
 }
