@@ -55,7 +55,7 @@ class Snapshot {
         return [time, remaining, nominal, soc, current, voltage, state as Number] as Array<Number>;
     }
 
-    // Null for anything but an array of 7 Numbers whose last is a State (D6).
+    // Null for anything but an array of 7 Numbers with a positive nominal capacity and a State last (D6, D25).
     static function fromArray(value as Object or Null) as Snapshot or Null {
         if (!(value instanceof Array) || value.size() != 7) {
             return null;
@@ -66,8 +66,8 @@ class Snapshot {
             }
         }
         var fields = value as Array<Number>;
-        // State members run from their first value to their last.
-        if (fields[6] < STATE_DISCHARGING || fields[6] > STATE_DISCONNECTED) {
+        // The estimate divides by the nominal capacity; State members run from their first value to their last.
+        if (fields[2] <= 0 || fields[6] < STATE_DISCHARGING || fields[6] > STATE_DISCONNECTED) {
             return null;
         }
         return new Snapshot(fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6] as State);
@@ -146,27 +146,35 @@ module Cycle {
         var span = last.time - first.time;
         if (span >= MIN_SPAN) {
             var slope = (last.remaining - first.remaining) * 3600.0 / span;
-            var wrongWay = slope == 0 || (last.state == STATE_DISCHARGING && slope > 0)
+            // A slope inside the dead band, or one against the state, falls back.
+            var fallsBack = slope.abs() < DEAD_BAND || (last.state == STATE_DISCHARGING && slope > 0)
                 || (last.state == STATE_CHARGING && slope < 0);
-            if (!wrongWay) {
+            if (!fallsBack) {
                 return slope;
             }
         }
-        // stateOf keeps this below -50 while discharging and above +50 while charging.
+        // stateOf keeps this below -50 while discharging and above +50 while charging, but a stored snapshot
+        // can disagree (D25).
         return last.current.toFloat();
     }
 
-    // Null for an empty cycle. A projection that reaches empty within the cap runs out there for good;
-    // otherwise it runs out past the cap (R17).
+    // Null for an empty cycle or a nominal capacity of 0 or less, as the projection divides by it (D25).
+    // A projection that reaches empty within the cap runs out there for good; otherwise it runs out past the
+    // cap (R17).
     function estimate(cycle as Array<Snapshot>, now as Number) as Estimate or Null {
         if (cycle.size() == 0) {
             return null;
         }
         var last = cycle[cycle.size() - 1];
+        if (last.nominal <= 0) {
+            return null;
+        }
         var elapsed = now - last.time;
         var state = last.state;
-        if (state == STATE_DISCHARGING || state == STATE_CHARGING) {
-            var flow = rate(cycle);
+        // Full and Disconnected project flat, and so does a rate of 0, which only a stored snapshot whose
+        // state disagrees with its current leaves (D25).
+        var flow = state == STATE_DISCHARGING || state == STATE_CHARGING ? rate(cycle) : 0.0;
+        if (flow != 0) {
             // Seconds from the snapshot to empty or to the nominal capacity; a whole number, so runOutAt
             // doesn't go through a Float, which can't hold a UTC time to the second.
             var target = state == STATE_DISCHARGING ? 0 : last.nominal;

@@ -271,6 +271,33 @@ function estimateIsNullForAnEmptyCycle(logger as Logger) as Boolean {
     return CycleCases.equal(logger, Cycle.estimate([] as Array<Snapshot>, CycleCases.MON), null);
 }
 
+// D25: the estimate never divides by a nominal capacity of 0.
+(:test)
+function estimateIsNullForANominalCapacityOf0(logger as Logger) as Boolean {
+    var start = CycleCases.at(0, 9, 0);
+    var snapshot = new Snapshot(start, 4612, 0, 37, -754, 2608, Cycle.stateOf(-754, 37));
+    return CycleCases.equal(logger, Cycle.estimate([snapshot] as Array<Snapshot>, start + 600), null);
+}
+
+// D25: a stored state that its current disagrees with leaves a rate of 0, which projects flat.
+(:test)
+function estimateProjectsAStoredDischargeWithNoCurrentFlat(logger as Logger) as Boolean {
+    var start = CycleCases.at(0, 9, 0);
+    var stored = Snapshot.fromArray([start, 4612, 12500, 37, 0, 2608, STATE_DISCHARGING as Number]);
+    if (stored == null) {
+        logger.error("fromArray rejected the snapshot");
+        return false;
+    }
+    var cycle = [stored] as Array<Snapshot>;
+    var capped = start + 12 * 3600;
+    var ok = CycleCases.step(logger, cycle, capped, 1, 37, STATE_DISCHARGING, null, null, TIER_MUTED);
+    var flat = CycleCases.estimateAt(logger, cycle, capped);
+    ok = flat != null && CycleCases.equal(logger, flat.runOut, RUN_OUT_NONE)
+        && CycleCases.equal(logger, flat.ratePerHour, null) && ok;
+    var after = CycleCases.estimateAt(logger, cycle, capped + 1);
+    return after != null && CycleCases.ranOut(logger, after, RUN_OUT_CAP, null, 37, STATE_DISCHARGING) && ok;
+}
+
 // D22: a slope of 0 or of the wrong sign falls back to the last snapshot's mean current.
 (:test)
 function rateFallsBackToTheMeanCurrentOnAFlatOrWrongWaySlope(logger as Logger) as Boolean {
@@ -297,6 +324,30 @@ function rateFallsBackToTheMeanCurrentOnAFlatOrWrongWaySlope(logger as Logger) a
     var rising = CycleCases.cycleOf(cases["discharging rising"] as Array<Snapshot>);
     var estimate = CycleCases.estimateAt(logger, rising, later);
     return estimate != null && CycleCases.equal(logger, estimate.timeLeft, 45900) && ok;
+}
+
+// D22: a slope inside the 50 dead band falls back too, so a nearly flat cycle keeps a realistic time left.
+(:test)
+function rateFallsBackToTheMeanCurrentOnASlopeInsideTheDeadBand(logger as Logger) as Boolean {
+    var start = CycleCases.at(0, 9, 0);
+    var first = CycleCases.snapshot(start, 5000, 40, -400, 2600);
+    // [name, last, expected rate]
+    var cases = [
+        ["1 over 10 min", CycleCases.snapshot(start + 600, 4999, 40, -400, 2600), -400.0],
+        ["49 over 1 h", CycleCases.snapshot(start + 3600, 4951, 40, -400, 2600), -400.0],
+        ["50 over 1 h", CycleCases.snapshot(start + 3600, 4950, 40, -400, 2600), -50.0]
+    ] as Array<[String, Snapshot, Float]>;
+    var ok = true;
+    for (var i = 0; i < cases.size(); i++) {
+        var row = cases[i];
+        var cycle = CycleCases.cycleOf([first, row[1]] as Array<Snapshot>);
+        var rate = Cycle.rate(cycle);
+        if (cycle.size() != 2 || rate != row[2]) {
+            logger.error(row[0] + ": expected " + row[2] + " got " + rate + " on a cycle of " + cycle.size());
+            ok = false;
+        }
+    }
+    return ok;
 }
 
 // D23: a run-out is gray from the moment it happens.
@@ -430,7 +481,8 @@ function snapshotFromArrayRejectsBadValues(logger as Logger) as Boolean {
         "6 numbers" => [1792400520, 4612, 12500, 37, -754, 2608],
         "8 numbers" => [1792400520, 4612, 12500, 37, -754, 2608, 0, 0],
         "a string field" => [1792400520, "4612", 12500, 37, -754, 2608, 0],
-        "state 7" => [1792400520, 4612, 12500, 37, -754, 2608, 7]
+        "state 7" => [1792400520, 4612, 12500, 37, -754, 2608, 7],
+        "nominal 0" => [1792400520, 4612, 0, 37, -754, 2608, 0]
     } as Dictionary<String, Object or Null>;
     var names = cases.keys();
     var ok = true;
