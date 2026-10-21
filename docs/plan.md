@@ -116,9 +116,10 @@ review.
 | D18 | A BMS whose advertisement has no name is saved as `BMS <n>`, numbered in the order found, until a scan reports a name. |
 | D19 | Build tags: the app's `getInitialView` is tagged `(:app)` and the probe's `(:probe)`, both also `(:typecheck(disableGlanceCheck))`. `monkey.jungle` excludes `mock;probe`, `mock.jungle` excludes `live;probe`, and `probe.jungle` adds `source-probe` and excludes `mock;app`. Every later rewrite of `getInitialView` keeps `(:app)`. |
 | D20 | R13's keep rule is the pure function `Links.keeps` in `source/Link.mc`, with a unit test. The probe adds no other free-standing pure helper (private methods of its classes are fine), and its own classes in `source-probe/` have no unit tests, since `make test` doesn't compile that folder. |
-| D22 | When a cycle's slope is 0, or its sign disagrees with the last snapshot's state (a discharging cycle that rose within the tolerance, say), `Cycle.rate` falls back to the last snapshot's mean current, which `stateOf` keeps below -50 for Discharging and above +50 for Charging. |
+| D22 | When a cycle's slope is smaller than the dead band (50, which includes 0), or its sign disagrees with the last snapshot's state (a discharging cycle that rose within the tolerance, say), `Cycle.rate` falls back to the last snapshot's mean current, which `stateOf` keeps below -50 for Discharging and above +50 for Charging. |
 | D23 | Tier precedence: a run-out is gray from the moment it happens, even within 60 min of the snapshot. Otherwise the tier is full color under 60 min and muted after, so a charging projection that reaches full within 60 min shows Full in full color until 60 min, then muted (R21). |
 | D24 | A run-out estimate keeps the last snapshot's SoC and state; its watts, time left, and rate per hour are null. `runOutAt` is set only for `RUN_OUT_EMPTY`. The projected SoC is the last snapshot's SoC plus the rate times the elapsed time over the nominal capacity, rounded and clamped to 0 to 100; time left and the empty and full times come from the remaining and nominal capacities. `Cycle.append` returns a new array and never changes its input. |
+| D25 | `Cycle.estimate` never divides by zero: a nominal capacity of 0 or less gives a null estimate, and a rate that is still 0 after D22 (a stored snapshot whose state disagrees with its current) projects flat with null watts, time left, and rate per hour, running out only with the cap. `Snapshot.fromArray` also rejects a nominal of 0 or less. |
 | D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and ignores GATT callbacks unless a device is paired and connected. Until probe question 8 is answered, every connection callback while a device is paired counts as that device's. Its protected hooks `report`, `keyOf`, `listsFf00`, `owns`, and `failed` exist for the probe's subclass. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
 
 ## Environment
@@ -933,3 +934,14 @@ can show.
   S2 step 9. This is an orchestrator reading for the owner to check.
 - **Choices the agent proposed and the orchestrator accepted** are D24,
   along with constructors in field order for `Snapshot` and `Estimate`.
+
+### 22 October 2026, WP4 review question
+
+- **Division by zero.** The agent measured two crashes that `try` can't
+  catch: a stored Discharging snapshot with current 0 gives a rate of 0,
+  and a nominal of 0, which `decodeBasic` doesn't reject, divides by
+  zero. Both would crash the glance. Ruled: `Cycle.estimate` guards both,
+  and `fromArray` rejects a nominal of 0 or less (D25); validating only at
+  `fromArray` would miss the live path. D22 also now falls back when the
+  slope is smaller than the dead band, because a nearly flat slope gave a
+  time left that saturated at 2147483587 s.
