@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-// Expected strings come from S6 and D11, not from the code under test.
+// Expected strings come from S6, D11, D26, and D27, not from the code under test.
 (:test)
 module FormatCases {
     // Mon 19 October 2026 00:00 UTC.
@@ -17,6 +17,12 @@ module FormatCases {
             logger.error(label + ": expected <" + expected + "> got <" + actual + ">");
         }
         return ok;
+    }
+
+    // S6: time to full follows the time left's rules.
+    function durations(logger as Logger, label as String, seconds as Number, span as String) as Boolean {
+        var ok = same(logger, label + " left", Format.timeLeft(seconds), span + " left");
+        return same(logger, label + " to full", Format.fullIn(seconds), "Full in " + span) && ok;
     }
 
     function measure() as Method(text as String) as Number {
@@ -35,16 +41,37 @@ class FakeWidth {
     }
 }
 
-// S6: rounded to the nearest minute, as CycleTest's step rounds the time left.
+// D26: a floor of 1 min.
 (:test)
-function timeLeftRoundsToTheNearestMinute(logger as Logger) as Boolean {
-    var ok = FormatCases.same(logger, "89 s", Format.timeLeft(89), "1 min left");
-    ok = FormatCases.same(logger, "90 s", Format.timeLeft(90), "2 min left") && ok;
-    ok = FormatCases.same(logger, "59 min 29 s", Format.timeLeft(59 * 60 + 29), "59 min left") && ok;
-    ok = FormatCases.same(logger, "59 min 30 s", Format.timeLeft(59 * 60 + 30), "1 h left") && ok;
-    ok = FormatCases.same(logger, "23 h 59 min 29 s", Format.timeLeft(23 * 3600 + 59 * 60 + 29), "23 h 59 min left")
-        && ok;
-    return FormatCases.same(logger, "23 h 59 min 30 s", Format.timeLeft(23 * 3600 + 59 * 60 + 30), "1 d left") && ok;
+function durationsReadAtLeast1Min(logger as Logger) as Boolean {
+    var ok = FormatCases.durations(logger, "0 s", 0, "1 min");
+    ok = FormatCases.durations(logger, "29 s", 29, "1 min") && ok;
+    return FormatCases.durations(logger, "30 s", 30, "1 min") && ok;
+}
+
+// D26: under 24 h, rounded to the nearest minute; a rounding that reaches the next unit moves to it.
+(:test)
+function durationsRoundToTheNearestMinuteUnder24h(logger as Logger) as Boolean {
+    var ok = FormatCases.durations(logger, "89 s", 89, "1 min");
+    ok = FormatCases.durations(logger, "90 s", 90, "2 min") && ok;
+    ok = FormatCases.durations(logger, "59 min 29 s", 59 * 60 + 29, "59 min") && ok;
+    ok = FormatCases.durations(logger, "59 min 30 s", 59 * 60 + 30, "1 h") && ok;
+    ok = FormatCases.durations(logger, "23 h 59 min 29 s", 23 * 3600 + 59 * 60 + 29, "23 h 59 min") && ok;
+    return FormatCases.durations(logger, "23 h 59 min 30 s", 23 * 3600 + 59 * 60 + 30, "1 d") && ok;
+}
+
+// D26: from 24 h, rounded to the nearest hour.
+(:test)
+function durationsRoundToTheNearestHourFrom24h(logger as Logger) as Boolean {
+    var ok = FormatCases.durations(logger, "2 d 3 h 29 min", 51 * 3600 + 29 * 60, "2 d 3 h");
+    ok = FormatCases.durations(logger, "2 d 3 h 30 min", 51 * 3600 + 30 * 60, "2 d 4 h") && ok;
+    return FormatCases.durations(logger, "2 d 23 h 30 min", 71 * 3600 + 30 * 60, "3 d") && ok;
+}
+
+// D27
+(:test)
+function durationsDoNotOverflowAtTheLargestNumber(logger as Logger) as Boolean {
+    return FormatCases.durations(logger, "2147483647 s", 2147483647, "24855 d 3 h");
 }
 
 (:test)
@@ -61,14 +88,14 @@ function timeLeftShowsHoursAndMinutesUnder24h(logger as Logger) as Boolean {
     return FormatCases.same(logger, "23 h 59 min", Format.timeLeft(23 * 3600 + 59 * 60), "23 h 59 min left") && ok;
 }
 
-// The minutes are dropped from 24 h on, not rounded into the hours.
+// D26: the minutes are rounded into the hours from 24 h on.
 (:test)
 function timeLeftShowsDaysAndHoursFrom24h(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "24 h", Format.timeLeft(24 * 3600), "1 d left");
     ok = FormatCases.same(logger, "2 d 3 h", Format.timeLeft(51 * 3600), "2 d 3 h left") && ok;
-    ok = FormatCases.same(logger, "2 d 3 h 50 min", Format.timeLeft(51 * 3600 + 50 * 60), "2 d 3 h left") && ok;
+    ok = FormatCases.same(logger, "2 d 3 h 50 min", Format.timeLeft(51 * 3600 + 50 * 60), "2 d 4 h left") && ok;
     ok = FormatCases.same(logger, "2 d", Format.timeLeft(48 * 3600), "2 d left") && ok;
-    return FormatCases.same(logger, "2 d 59 min", Format.timeLeft(48 * 3600 + 59 * 60), "2 d left") && ok;
+    return FormatCases.same(logger, "2 d 29 min", Format.timeLeft(48 * 3600 + 29 * 60), "2 d left") && ok;
 }
 
 (:test)
@@ -136,6 +163,12 @@ function clockAddsTheOffsetAndDropsTheSeconds(logger as Logger) as Boolean {
     return FormatCases.same(logger, "20:00 at +5 h 30 min 12 h", Format.clock(late, 19800, false), "1:30 AM") && ok;
 }
 
+// D27: 2147483647 is 03:14:07 UTC.
+(:test)
+function clockDoesNotOverflowAtTheLargestNumber(logger as Logger) as Boolean {
+    return FormatCases.same(logger, "2147483647 at +1 h", Format.clock(2147483647, 3600, true), "04:14");
+}
+
 (:test)
 function wattsEndInW(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "197", Format.watts(197), "197 W");
@@ -172,6 +205,21 @@ function rateRoundsToTheNearestTenth(logger as Logger) as Boolean {
     return FormatCases.same(logger, "-9.96", Format.rate(-9.96), "-10.0%/h") && ok;
 }
 
+// D27: 6.25 and 62.5 are exact in a Float, so these are true ties.
+(:test)
+function rateRoundsHalfAwayFromZero(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "+6.25", Format.rate(6.25), "+6.3%/h");
+    return FormatCases.same(logger, "-6.25", Format.rate(-6.25), "-6.3%/h") && ok;
+}
+
+// D27
+(:test)
+function rateReadsZeroWithoutASign(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "+0.01", Format.rate(0.01), "0.0%/h");
+    ok = FormatCases.same(logger, "-0.01", Format.rate(-0.01), "0.0%/h") && ok;
+    return FormatCases.same(logger, "0.0", Format.rate(0.0), "0.0%/h") && ok;
+}
+
 (:test)
 function ellipsizeKeepsTextThatFits(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "exact", Format.ellipsize("JBD-SP16S020", 120, FormatCases.measure()),
@@ -191,7 +239,12 @@ function ellipsizeCutsTheNameToFitWithDots(logger as Logger) as Boolean {
     return FormatCases.same(logger, "40 px", Format.ellipsize(name, 40, FormatCases.measure()), "J...") && ok;
 }
 
+// D27: even when the dots are wider than the space; they measure 30 px here.
 (:test)
 function ellipsizeGivesDotsAloneWhenNothingElseFits(logger as Logger) as Boolean {
-    return FormatCases.same(logger, "39 px", Format.ellipsize("JBD-SP16S020-L8S", 39, FormatCases.measure()), "...");
+    var name = "JBD-SP16S020-L8S";
+    var ok = FormatCases.same(logger, "39 px", Format.ellipsize(name, 39, FormatCases.measure()), "...");
+    ok = FormatCases.same(logger, "30 px", Format.ellipsize(name, 30, FormatCases.measure()), "...") && ok;
+    ok = FormatCases.same(logger, "29 px", Format.ellipsize(name, 29, FormatCases.measure()), "...") && ok;
+    return FormatCases.same(logger, "0 px", Format.ellipsize(name, 0, FormatCases.measure()), "...") && ok;
 }

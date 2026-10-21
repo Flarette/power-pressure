@@ -20,7 +20,6 @@ module PaletteCases {
         return [row[0], row[0], row[1], row[2]] as Array<Number>;
     }
 
-    // One ring row at every tier, at each of socs.
     function zoneRow(logger as Logger, socs as Array<Number>, row as Array<Number>) as Boolean {
         var expected = byTier(row);
         var ok = true;
@@ -33,7 +32,6 @@ module PaletteCases {
         return ok;
     }
 
-    // One word and triangle row at every tier, for state.
     function stateRow(logger as Logger, name as String, state as State, row as Array<Number>) as Boolean {
         var expected = byTier(row);
         var ok = true;
