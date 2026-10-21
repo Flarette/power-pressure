@@ -116,6 +116,9 @@ review.
 | D18 | A BMS whose advertisement has no name is saved as `BMS <n>`, numbered in the order found, until a scan reports a name. |
 | D19 | Build tags: the app's `getInitialView` is tagged `(:app)` and the probe's `(:probe)`, both also `(:typecheck(disableGlanceCheck))`. `monkey.jungle` excludes `mock;probe`, `mock.jungle` excludes `live;probe`, and `probe.jungle` adds `source-probe` and excludes `mock;app`. Every later rewrite of `getInitialView` keeps `(:app)`. |
 | D20 | R13's keep rule is the pure function `Links.keeps` in `source/Link.mc`, with a unit test. The probe adds no other free-standing pure helper (private methods of its classes are fine), and its own classes in `source-probe/` have no unit tests, since `make test` doesn't compile that folder. |
+| D22 | When a cycle's slope is 0, or its sign disagrees with the last snapshot's state (a discharging cycle that rose within the tolerance, say), `Cycle.rate` falls back to the last snapshot's mean current, which `stateOf` keeps below -50 for Discharging and above +50 for Charging. |
+| D23 | Tier precedence: a run-out is gray from the moment it happens, even within 60 min of the snapshot. Otherwise the tier is full color under 60 min and muted after, so a charging projection that reaches full within 60 min shows Full in full color until 60 min, then muted (R21). |
+| D24 | A run-out estimate keeps the last snapshot's SoC and state; its watts, time left, and rate per hour are null. `runOutAt` is set only for `RUN_OUT_EMPTY`. The projected SoC is the last snapshot's SoC plus the rate times the elapsed time over the nominal capacity, rounded and clamped to 0 to 100; time left and the empty and full times come from the remaining and nominal capacities. `Cycle.append` returns a new array and never changes its input. |
 | D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and ignores GATT callbacks unless a device is paired and connected. Until probe question 8 is answered, every connection callback while a device is paired counts as that device's. Its protected hooks `report`, `keyOf`, `listsFf00`, `owns`, and `failed` exist for the probe's subclass. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
 
 ## Environment
@@ -276,11 +279,11 @@ class Snapshot {
 class Estimate {
     var soc as Number;                 // displayed: 99 or more reads 100
     var state as State;
-    var watts as Number or Null;       // null for Full and Disconnected
+    var watts as Number or Null;       // null for Full, Disconnected, and run-out
     var timeLeft as Number or Null;    // s to empty or full; null for Full, Disconnected, run-out
     var ratePerHour as Float or Null;  // % of nominal per hour, signed; null when hidden (R24)
     var runOut as RunOut;
-    var runOutAt as Number or Null;    // UTC s of the projected empty time
+    var runOutAt as Number or Null;    // UTC s of the projected empty time; RUN_OUT_EMPTY only
     var last as Snapshot;
 }
 module Cycle {
@@ -698,20 +701,26 @@ R20, R21, R25, D12, D13, and D14:
   the last one's by more than the tolerance, or a charging snapshot whose
   remaining capacity is below the last one's by more than the tolerance;
   otherwise the snapshot joins the cycle.
-- `estimate`: null for an empty cycle. Past 12 h since the last snapshot it
-  runs out with the cap. Full and Disconnected project flat. Discharging
+- `estimate`: null for an empty cycle. A discharging projection that
+  reached empty within 12 h of the last snapshot runs out at empty, with
+  `runOutAt`, and stays so however late it's read (R17, whichever comes
+  first). Otherwise, past 12 h it runs out with the cap. Full and
+  Disconnected project flat. Discharging
   projects at the rate and runs out at empty, with `runOutAt` the projected
   time. Charging projects at the rate and becomes Full at the nominal
   capacity (R21). Watts are the rate's size in A times the last voltage in
   V, rounded to whole watts.
-- `tierOf`: under 60 min since the last snapshot is full color, then muted
-  until the run-out, then gray.
+- `tierOf`: gray once the estimate has run out; otherwise full color under
+  60 min since the last snapshot and muted after (D23).
 - `fromArray` rejects anything but an array of 7 numbers with a known state.
 
 **Tests, red first:** each step of S2 as its own test, asserting the cycle's
 length and the four "Est." columns; X1 to X4; the 33rd snapshot dropping
 the second-oldest; exactly 12 h since the last snapshot still projecting;
-`fromArray` on a wrong length, a string field, and state 7.
+`fromArray` on a wrong length, a string field, and state 7; a discharging
+cycle with a flat or rising slope falling back to the mean current (D22);
+X2 read at Tue 08:01 still `RUN_OUT_EMPTY` at 21:42; a run-out within 60
+min gray; a charging projection full within 60 min in full color.
 
 ### WP5: Text and colors
 
@@ -906,3 +915,21 @@ can show.
   `~/.cache/power-pressure-orch/`. A shutdown on 22 October stopped the
   WP3 agent with its timeout change written but not committed; the
   orchestrator ran the gates and committed it as `3c39611`.
+
+### 22 October 2026, WP4 questions
+
+- **Q1, a zero or wrong-sign rate.** The append rule lets a discharging
+  cycle rise within the tolerance (X3), so its slope can be 0 or
+  positive, and time left would divide by it. Ruled: fall back to the
+  last snapshot's mean current (D22). The alternative, projecting flat
+  like Disconnected, hides a known discharge.
+- **Q2, empty before the cap.** The entry checked the 12 h cap before the
+  empty run-out, which contradicted R17's "whichever comes first". Ruled
+  by R17: a projection that reached empty stays `RUN_OUT_EMPTY` with its
+  time. The entry now says so.
+- **Q3, tiers within 60 min.** Ruled: a run-out is always gray, and a
+  charging projection that reaches full within 60 min stays full color
+  until 60 min, then muted (D23). R21's "muted" describes the usual case,
+  S2 step 9. This is an orchestrator reading for the owner to check.
+- **Choices the agent proposed and the orchestrator accepted** are D24,
+  along with constructors in field order for `Snapshot` and `Estimate`.
