@@ -1,7 +1,7 @@
 # Power Pressure design
 
-> **Settled, awaiting final confirmation.** All 21 questions are answered;
-> see [Decisions](#decisions). The screens are in
+> **Settled on 21 October 2026.** All 21 questions are answered; see
+> [Decisions](#decisions). No open questions remain. The screens are in
 > [screens.html](screens.html).
 
 Power Pressure shows your battery's state of charge, power, and time left on
@@ -16,6 +16,13 @@ stays full, topped up by the charger. During a blackout it discharges; the
 inverter alone draws about 30 W, so a connected battery is never at rest. Blackouts usually last 4
 to 6 hours, sometimes longer, and follow no pattern. The mains sometimes come
 back for about 15 minutes and drop again.
+
+## Why
+
+The phone app shows the BMS's numbers, but only on the phone, only within
+Bluetooth range, and only as a live reading. During a blackout the question
+is how long the battery will last, and the answer should be on the wrist,
+even away from the battery.
 
 ## Goals
 
@@ -354,13 +361,15 @@ frame at `4 + length + 3` bytes ending in `77`.
 
 | Key | Value |
 |---|---|
-| `bmses` | The saved BMSes, in page order: each a key, its name, and its `ScanResult`. The key is the address, or a counter when the address can't be read. App only. |
-| `cycle-<key>` | Up to 32 snapshots for one BMS, each an array of numbers: time, remaining capacity, nominal capacity, SoC, mean current, voltage, direction. When the cycle is full, the app drops the second-oldest snapshot, because the rate uses the first and the last. |
+| `bmses` | The saved BMSes, in page order: each a key and its name. The key is the address, or a counter when the address can't be read. |
+| `scan-<key>` | One BMS's `ScanResult`, for reconnecting. App only: the glance never reads it. |
+| `cycle-<key>` | Up to 32 snapshots for one BMS, each an array of numbers: time, remaining capacity, nominal capacity, SoC, mean current, voltage, state. When the cycle is full, the app drops the second-oldest snapshot, because the rate uses the first and the last. |
 | `last` | The key and name of the BMS you last viewed. |
 
-The glance reads `last` and that BMS's cycle, so the estimate code carries
-`(:glance)` and must stay well under the glance's memory limit of about
-60 kB.
+The glance reads `last`, `bmses`, and one BMS's cycle, so the estimate code
+carries `(:glance)` and must stay well under the glance's memory limit of
+about 60 kB. Keeping the scan results under their own keys keeps them, and
+the Bluetooth types, out of the glance.
 
 ## Code layout
 
@@ -369,24 +378,31 @@ mock build need no BLE.
 
 ```text
 source/
-├── App.mc            # entry point: app view and glance
-├── JbdFrame.mc       # request bytes, checksum, reassembly, 0x03 decode
-├── Cycle.mc          # snapshots, cycle rules, estimate          (:glance)
-├── Palette.mc        # zone, direction, and freshness colors     (:glance)
-├── Format.mc         # durations, watts, ages                    (:glance)
-├── BmsStore.mc       # saved BMSes and their cycles
-├── BmsSession.mc     # discovery, polling, timeouts, snapshots
-├── BleLink.mc        # scan, pair, subscribe, write              (:live)
-├── BatteryView.mc    # one page per BMS
-└── BatteryGlance.mc  # glance                                    (:glance)
+├── App.mc              # entry point: app view, glance, timer
+├── Jbd.mc              # request bytes, checksum, reassembly, 0x03 decode
+├── Link.mc             # the link and listener interfaces
+├── BleLink.mc          # scan, pair, subscribe, write              (:live)
+├── Cycle.mc            # snapshots, cycle rules, estimate          (:glance)
+├── Format.mc           # durations, watts, ages                    (:glance)
+├── Palette.mc          # zone, state, and freshness colors         (:glance)
+├── Status.mc           # the link status a page shows
+├── PageModel.mc        # what each page draws
+├── GlanceModel.mc      # what the glance draws                     (:glance)
+├── Stored.mc           # Storage keys and the glance's reads       (:glance)
+├── BmsStore.mc         # saved BMSes, their scan results and cycles
+├── BmsSession.mc       # discovery, polling, timeouts, snapshots
+├── BatteryView.mc      # one page per BMS
+├── BatteryDelegate.mc  # tap, START, swipe, menu, BACK
+└── BatteryGlance.mc    # glance                                    (:glance)
+source-probe/           # the probe build for the watch facts
 source-mock/
-├── MockLink.mc       # replays scenario frames on a Timer        (:mock)
+├── MockLink.mc         # replays scenario frames on a Timer        (:mock)
+├── FakeLink.mc         # records calls for unit tests              (:test)
 └── *Test.mc
-resources-mock/scenarios/
-    live_discharge, live_charge, live_full, live_disconnected, live_low,
-    not_found, lost,
-    first_run, two_bmses
+resources-mock/scenarios/   # one per state, plus two BMSes
 ```
+
+[plan.md](plan.md) splits this into twelve work packages.
 
 ## Testing
 
@@ -397,6 +413,9 @@ resources-mock/scenarios/
 - **Simulator:** the mock build replays scenarios for screenshots of each
   state. The SDK docs don't explain BLE in the simulator, so real BLE gets
   tested on the watch.
+- **Watch:** a probe build answers the questions in
+  [To check on the watch](#to-check-on-the-watch) before the session code
+  is written.
 
 ## Defaults
 
@@ -436,7 +455,38 @@ These aren't open questions. Say so if one is wrong.
 - Whether replies arrive as 20-byte notifications, and whether the first
   request after the BMS sleeps gets an answer.
 
+## Alternatives considered
+
+| Alternative | Why it lost |
+|---|---|
+| A data field shown during activities | The owner wants an app with the practical numbers at any time, not only during an activity. |
+| The BMS address set in `properties.xml` | Phone settings can't edit a sideloaded app, so each new BMS would need a rebuild. The advertisement carries the address anyway. |
+| A snapshot every minute while live | Noisy instantaneous current would split cycles (decision 1). |
+| Time left from the instantaneous current, as the JBD app does | It jumps whenever a load switches on (decision 4). |
+| A glance that connects | Every glance view would cost a scan (decision 5). |
+| Background refresh every 5 minutes or more | Costs watch battery and briefly blocks the phone app each time (decision 7). |
+| `~` on estimates | Color already marks old data, and the extra glyph adds noise. |
+| A ring colored by direction | The ring shows how much is left; the center text already shows the direction. |
+| Gray after a fixed 6 h | What matters is how long the battery lasts, not how long a blackout lasts (decision 17). |
+| A dead band of ±2 A | It would hide a blackout with only the inverter and a router running, about 1.5 A (decision 19). |
+| Readings with no current staying in a cycle | After a full battery, a discharge rate would spread over the hours spent full (decision 20). |
+| Gray when a charging projection reaches full | Full is the steady state while the mains are on (decision 21). |
+
+## Deferred
+
+| Item | Reason |
+|---|---|
+| Background refresh | Kept out to save watch battery; revisit if estimates prove too coarse. |
+| Cell voltages and temperatures | Not needed for the practical numbers. |
+| Commands that write to the BMS | The app is read-only on purpose. |
+| Several BMSes live at once | One connection keeps BLE use short; the connection limit is unmeasured. |
+| Detecting short mains returns during a blackout | Nothing in the readings shows them. |
+| A charge taper in the time to full | A straight line is good enough for now. |
+| Other watches and a store release | The owner uses a sideloaded build on a Venu 3. |
+
 ## Decisions
+
+All decided on 21 October 2026.
 
 | # | Decision |
 |---|---|
