@@ -430,3 +430,33 @@ function pageKeepsTheLiveSnapshotAfterTheConnectionIsLost(logger as Logger) as B
     var model = ModelCases.onePage(STATUS_LOST, null, a, [] as Array<Snapshot>, a.time + 10);
     return ModelCases.checkPage(logger, model, ModelCases.p10());
 }
+
+// R4 and D16 with sources that disagree: the reading charges at 2.00 A while the session's mean is -210, and the
+// cycle [A, B] projects -252.1 (S2's step 4), against B's -210 alone.
+(:test)
+function pageTakesEachLiveValueFromItsSource(logger as Logger) as Boolean {
+    var a = new Snapshot(0, 4612, 12500, 37, -754, 2608, STATE_DISCHARGING);
+    var b = new Snapshot(14280, 3612, 12500, 29, -210, 2595, STATE_DISCHARGING);
+    var reading = new Reading(2595, 200, 3612, 12500, 29, 0, true, true);
+    var model = Pages.page(STATUS_LIVE, reading, b, [a] as Array<Snapshot>, 14280, 0, true, null, 1, 0);
+    return ModelCases.checkPage(logger, model, {
+        // Not Charging, from the reading's +200.
+        "word" => "Discharging", "triangle" => TRIANGLE_DOWN,
+        // 2.00 A at 25.95 V, not the estimate's 65 W.
+        "rest" => "52 W",
+        // 51579 s from the cycle's slope, not 17 h 12 min from B's mean current.
+        "line2" => "14 h 20 min left",
+        "soc" => "29"
+    } as Dictionary<String, Object or Null>);
+}
+
+// R4: the SoC is the reading's 37 even 1 h after the session's snapshot, when the cycle projects 31.
+(:test)
+function pageTakesTheLiveSocFromTheReading(logger as Logger) as Boolean {
+    var a = CycleCases.a();
+    var model = ModelCases.onePage(STATUS_LIVE, ModelCases.reading(2608, -754, 4612, 37), a, [] as Array<Snapshot>,
+        a.time + 3600);
+    return ModelCases.checkPage(logger, model, {
+        "soc" => "37", "ringFill" => 37
+    } as Dictionary<String, Object or Null>);
+}
