@@ -114,6 +114,24 @@ module CycleCases {
         ok = equal(logger, estimate.timeLeft, null) && ok;
         return equal(logger, estimate.ratePerHour, null) && ok;
     }
+
+    // D25: a stored snapshot at SoC 37 whose state its current disagrees with projects flat, showing nothing
+    // that changes, and runs out only with the cap.
+    function storedProjectsFlat(logger as Logger, current as Number, state as State) as Boolean {
+        var start = at(0, 9, 0);
+        var stored = Snapshot.fromArray([start, 4612, NOMINAL, 37, current, 2608, state as Number]);
+        if (stored == null) {
+            logger.error("fromArray rejected the snapshot");
+            return false;
+        }
+        var cycle = [stored] as Array<Snapshot>;
+        var capped = start + 12 * 3600;
+        var ok = step(logger, cycle, capped, 1, 37, state, null, null, TIER_MUTED);
+        var flat = estimateAt(logger, cycle, capped);
+        ok = flat != null && equal(logger, flat.runOut, RUN_OUT_NONE) && equal(logger, flat.ratePerHour, null) && ok;
+        var after = estimateAt(logger, cycle, capped + 1);
+        return after != null && ranOut(logger, after, RUN_OUT_CAP, null, 37, state) && ok;
+    }
 }
 
 (:test)
@@ -282,20 +300,47 @@ function estimateIsNullForANominalCapacityOf0(logger as Logger) as Boolean {
 // D25: a stored state that its current disagrees with leaves a rate of 0, which projects flat.
 (:test)
 function estimateProjectsAStoredDischargeWithNoCurrentFlat(logger as Logger) as Boolean {
+    return CycleCases.storedProjectsFlat(logger, 0, STATE_DISCHARGING);
+}
+
+// D25: so does a rate against the state.
+(:test)
+function estimateProjectsAStoredDischargeThatChargesFlat(logger as Logger) as Boolean {
+    return CycleCases.storedProjectsFlat(logger, 400, STATE_DISCHARGING);
+}
+
+(:test)
+function estimateProjectsAStoredChargeThatDischargesFlat(logger as Logger) as Boolean {
+    return CycleCases.storedProjectsFlat(logger, -400, STATE_CHARGING);
+}
+
+// R25 while discharging: 99% reads 100 and stays Discharging. At its own time the SoC is the stored one.
+(:test)
+function estimateShows99PercentAs100WhileDischarging(logger as Logger) as Boolean {
     var start = CycleCases.at(0, 9, 0);
-    var stored = Snapshot.fromArray([start, 4612, 12500, 37, 0, 2608, STATE_DISCHARGING as Number]);
-    if (stored == null) {
-        logger.error("fromArray rejected the snapshot");
-        return false;
-    }
-    var cycle = [stored] as Array<Snapshot>;
-    var capped = start + 12 * 3600;
-    var ok = CycleCases.step(logger, cycle, capped, 1, 37, STATE_DISCHARGING, null, null, TIER_MUTED);
-    var flat = CycleCases.estimateAt(logger, cycle, capped);
-    ok = flat != null && CycleCases.equal(logger, flat.runOut, RUN_OUT_NONE)
-        && CycleCases.equal(logger, flat.ratePerHour, null) && ok;
-    var after = CycleCases.estimateAt(logger, cycle, capped + 1);
-    return after != null && CycleCases.ranOut(logger, after, RUN_OUT_CAP, null, 37, STATE_DISCHARGING) && ok;
+    var at99 = CycleCases.snapshot(start, 12375, 99, -400, 2700);
+    var ok = CycleCases.equal(logger, at99.state, STATE_DISCHARGING);
+    var shown99 = CycleCases.estimateAt(logger, [at99] as Array<Snapshot>, start);
+    ok = shown99 != null && CycleCases.equal(logger, shown99.soc, 100)
+        && CycleCases.equal(logger, shown99.state, STATE_DISCHARGING) && ok;
+    var at98 = CycleCases.snapshot(start, 12250, 98, -400, 2700);
+    var shown98 = CycleCases.estimateAt(logger, [at98] as Array<Snapshot>, start);
+    return shown98 != null && CycleCases.equal(logger, shown98.soc, 98)
+        && CycleCases.equal(logger, shown98.state, STATE_DISCHARGING) && ok;
+}
+
+// D12: a span of 10 min or more uses the slope, here -600 against a mean current of -400.
+(:test)
+function rateUsesTheSlopeFromASpanOf600s(logger as Logger) as Boolean {
+    var start = CycleCases.at(0, 9, 0);
+    var first = CycleCases.snapshot(start, 5000, 40, -400, 2600);
+    var shorter = CycleCases.cycleOf([first, CycleCases.snapshot(start + 599, 4900, 39, -400, 2600)]
+        as Array<Snapshot>);
+    var spanned = CycleCases.cycleOf([first, CycleCases.snapshot(start + 600, 4900, 39, -400, 2600)]
+        as Array<Snapshot>);
+    var ok = CycleCases.equal(logger, shorter.size(), 2) && CycleCases.equal(logger, spanned.size(), 2);
+    ok = CycleCases.equal(logger, Cycle.rate(shorter), -400.0) && ok;
+    return CycleCases.equal(logger, Cycle.rate(spanned), -600.0) && ok;
 }
 
 // D22: a slope of 0 or of the wrong sign falls back to the last snapshot's mean current.

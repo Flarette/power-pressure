@@ -171,10 +171,10 @@ module Cycle {
         }
         var elapsed = now - last.time;
         var state = last.state;
-        // Full and Disconnected project flat, and so does a rate of 0, which only a stored snapshot whose
-        // state disagrees with its current leaves (D25).
-        var flow = state == STATE_DISCHARGING || state == STATE_CHARGING ? rate(cycle) : 0.0;
-        if (flow != 0) {
+        // Full and Disconnected project flat, and so does a rate of 0 or one against the state, which only a
+        // stored snapshot whose state disagrees with its current leaves (D25).
+        var flow = rate(cycle);
+        if ((state == STATE_DISCHARGING && flow < 0) || (state == STATE_CHARGING && flow > 0)) {
             // Seconds from the snapshot to empty or to the nominal capacity; a whole number, so runOutAt
             // doesn't go through a Float, which can't hold a UTC time to the second.
             var target = state == STATE_DISCHARGING ? 0 : last.nominal;
