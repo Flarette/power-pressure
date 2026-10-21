@@ -992,3 +992,31 @@ can show.
   is TIER_LIVE and watts come from the reading; a run-out screen has no
   triangle, ` at ` with the snapshot's clock time, and gray colors.
   Helpers that both models share live in the `(:glance)` `GlanceModel.mc`.
+
+### 22 October 2026, first watch results (owner's partial probe run)
+
+The owner ran the probe out of range and then in range, and sent five
+photos. Answers so far:
+
+- **Q3, tap and START: distinct.** START logs `input: select` and then
+  `key 4 START`; a tap logs `input: select` and then `tap at x,y`. Both
+  raise `onSelect` first, so WP10's delegate returns false from
+  `onSelect` and acts in `onTap` and `onKey`.
+- **Q1, saved handle: partly answered.** A `ScanResult` survives Storage
+  across runs, and `getDeviceName` works on the restored copy. The owner
+  reports that START then connected with live updates. The connection
+  log lines haven't been photographed yet.
+- **Q2, advertisement: name and FF00 yes, manufacturer data no.** 186
+  advertisements in about 250 s, all `key none, mfr no, FF00 yes`. R12's
+  address key can't be built from what the watch receives. Probe v2 logs
+  the raw advertisement and any manufacturer data, and tests whether a
+  fresh scan result matches the saved one, before R12 goes back to the
+  owner.
+- **Bluetooth setup on a later launch:** `profile FF00, status 0`; the
+  watch didn't throw Too Many Profiles.
+- **Q4, partly:** the probe stayed open 253 s with no input.
+- **New: a one-time pairing dialog.** The first `pairDevice` to the BMS
+  showed a system prompt ("more info" said the connection is unsecured,
+  then "continue"). Later connections didn't show it. D8's 15 s connect
+  timeout may expire while the owner reads it, so WP8 must allow for it.
+- WP8 waits for the rest of the run, as the owner asked.
