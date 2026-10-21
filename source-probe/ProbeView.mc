@@ -69,7 +69,7 @@ class ProbeView extends WatchUi.View {
 }
 
 // Logs each input with what it carries. onSelect returns false, so the tap or key under it is logged
-// next (question 3). START is KEY_ENTER; BACK ends the run.
+// next (question 3). START is KEY_ENTER; BACK ends the run, and holding it connects with the scan on.
 class ProbeDelegate extends WatchUi.BehaviorDelegate {
 
     private var probe as Probe;
@@ -104,8 +104,10 @@ class ProbeDelegate extends WatchUi.BehaviorDelegate {
         return false;
     }
 
+    // Holding BACK, on the Venu 3.
     function onMenu() as Boolean {
         probe.input("input: menu");
+        probe.hold();
         return true;
     }
 

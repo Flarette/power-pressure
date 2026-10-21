@@ -10,6 +10,8 @@ import Toybox.WatchUi;
 // It sends only Jbd.REQUEST_BASIC (R26), and its Storage keys start with probe-.
 class Probe {
 
+    // Names the build in the log file's run headers.
+    static const VERSION = "v2";
     static const MAX_LINES = 60;
     static const MAX_SEEN = 32;
     // The first BMS a run finds; the next launch connects to it with no scan.
@@ -17,6 +19,8 @@ class Probe {
     // [start, last heartbeat, last input] in UTC s, then 1 when BACK ended the run.
     static const ALIVE_KEY = "probe-alive";
     static const HEARTBEAT_S = 5;
+    // The owner's BMS, as a phone reads its advertisement (R12).
+    static const KNOWN_ADDRESS = "A4:C1:37:AA:BB:CC";
     // D8: a reply within 2 s, 3 resends, a poll every 5 s.
     static const REPLY_MS = 2000;
     static const SENDS = 4;
@@ -40,9 +44,11 @@ class Probe {
     private var inputUtc as Number;
     private var ticks as Number = 0;
     private var closedByBack as Boolean = false;
-    // What START connects to: the saved result, then the first one this run finds.
-    private var target as BluetoothLowEnergy.ScanResult or Null;
-    private var targetSaved as Boolean = false;
+    // The result an earlier run saved, as loaded at launch: path (a) and question 9.
+    private var saved as BluetoothLowEnergy.ScanResult or Null;
+    // The newest kept result this run, and when it came: paths (b) and (c) of question 10.
+    private var fresh as BluetoothLowEnergy.ScanResult or Null;
+    private var freshMs as Number = 0;
     private var foundThisRun as Boolean = false;
     private var scanning as Boolean = false;
     private var adverts as Number = 0;
@@ -78,14 +84,18 @@ class Probe {
         startUtc = Time.now().value();
         inputUtc = startUtc;
         buffer = new FrameBuffer();
+        // On the watch, println appends to GARMIN/Apps/LOGS when the app's file exists there; this line
+        // tells the runs in that file apart and stays off the screen.
+        var clock = System.getClockTime();
+        System.println("Power Pressure probe " + VERSION + ", UTC " + startUtc + ", clock "
+            + clock.hour.format("%02d") + ":" + clock.min.format("%02d") + ":" + clock.sec.format("%02d"));
         log("probe start");
         previousRun();
         link = new ProbeLink(self);
         link.setListener(self);
         var stored = Storage.getValue(SCAN_KEY);
         if (stored instanceof BluetoothLowEnergy.ScanResult) {
-            target = stored;
-            targetSaved = true;
+            saved = stored;
             log("saved " + label(stored.getDeviceName()) + ": START connects with no scan, tap scans");
         } else {
             setScan(true);
@@ -109,16 +119,32 @@ class Probe {
 
     // Logs text the first time it comes up since the scan started.
     function once(text as String) as Void {
+        if (firstTime(text)) {
+            log(text);
+        }
+    }
+
+    // Whether key comes up for the first time since the scan started.
+    function firstTime(key as String) as Boolean {
         for (var i = 0; i < seen.size(); i++) {
-            if (seen[i].equals(text)) {
-                return;
+            if (seen[i].equals(key)) {
+                return false;
             }
         }
         if (seen.size() >= MAX_SEEN) {
             seen = seen.slice(1, null);
         }
-        seen.add(text);
-        log(text);
+        seen.add(key);
+        return true;
+    }
+
+    // "yes" or "no" from result.hasAddress, which hasn't run on the watch yet, so it may throw.
+    function hasAddress(result as BluetoothLowEnergy.ScanResult, address as String) as String {
+        try {
+            return result.hasAddress(address) ? "yes" : "no";
+        } catch (e instanceof Lang.Exception) {
+            return "error " + e.getErrorMessage();
+        }
     }
 
     // Every input resets the time since the last one (question 4); event is null for a scroll.
@@ -159,25 +185,44 @@ class Probe {
         }
     }
 
-    // START connects to the target, or releases the link.
+    // START releases the link, or connects with the scan off: to the result found this run (path b),
+    // or else to the saved one (path a).
     function pressStart() as Void {
-        var target = self.target;
+        var fresh = self.fresh;
+        var saved = self.saved;
         if (paired) {
             link.release();
             paired = false;
             scanning = false;
             disconnected();
             log("released");
-        } else if (target != null) {
+        } else if (fresh != null) {
             if (scanning) {
                 setScan(false);
             }
-            paired = true;
-            connectMs = System.getTimer();
-            log("connect to " + label(target.getDeviceName()) + (targetSaved ? ", saved earlier, no scan" : ""));
-            link.connect(target);
+            connectTo(fresh, "found " + (System.getTimer() - freshMs) / 1000 + " s ago, scan off");
+        } else if (saved != null) {
+            var how = scanning ? "saved earlier, scan off" : "saved earlier, no scan";
+            if (scanning) {
+                setScan(false);
+            }
+            connectTo(saved, how);
         } else {
             log("nothing found yet: tap scans");
+        }
+    }
+
+    // Holding BACK connects to the result found this run with the scan kept on (path c).
+    function hold() as Void {
+        var fresh = self.fresh;
+        if (paired) {
+            log("connecting: START releases");
+        } else if (fresh == null) {
+            log("nothing found this run: tap scans");
+        } else if (!scanning) {
+            log("the scan is off: tap to scan, then hold BACK");
+        } else {
+            connectTo(fresh, "found " + (System.getTimer() - freshMs) / 1000 + " s ago, scan on");
         }
     }
 
@@ -258,10 +303,13 @@ class Probe {
     function onFound(key as String or Null, name as String or Null, handle as Handle) as Void {
         adverts++;
         advertMs = System.getTimer();
+        if (handle instanceof BluetoothLowEnergy.ScanResult) {
+            fresh = handle;
+            freshMs = advertMs;
+        }
         if (!foundThisRun && handle instanceof BluetoothLowEnergy.ScanResult) {
             foundThisRun = true;
-            target = handle;
-            targetSaved = false;
+            checkFirst(handle);
             try {
                 Storage.setValue(SCAN_KEY, handle);
                 log("saved " + label(name) + " as " + SCAN_KEY + ": START connects");
@@ -278,6 +326,10 @@ class Probe {
         writesDone = 0;
         timedOut = false;
         log("connected " + (now - connectMs) + " ms after connect");
+        // Path (c) scans until connected.
+        if (scanning) {
+            setScan(false);
+        }
         link.enableNotifications();
     }
 
@@ -413,6 +465,32 @@ class Probe {
         }
     }
 
+    // Once per run, on the first kept result: whether hasAddress confirms the known address with no
+    // manufacturer data (question 2), and whether the result matches the saved one (question 9).
+    private function checkFirst(result as BluetoothLowEnergy.ScanResult) as Void {
+        var addresses = [KNOWN_ADDRESS, KNOWN_ADDRESS.toLower()] as Array<String>;
+        for (var i = 0; i < addresses.size(); i++) {
+            log("hasAddress " + addresses[i] + " " + hasAddress(result, addresses[i]));
+        }
+        var saved = self.saved;
+        if (saved == null) {
+            return;
+        }
+        try {
+            log("matches saved: equals " + (result.equals(saved) ? "yes" : "no")
+                + ", isSameDevice " + (result.isSameDevice(saved) ? "yes" : "no"));
+        } catch (e instanceof Lang.Exception) {
+            log("error matches saved: " + e.getErrorMessage());
+        }
+    }
+
+    private function connectTo(result as BluetoothLowEnergy.ScanResult, how as String) as Void {
+        paired = true;
+        connectMs = System.getTimer();
+        log("connect to " + label(result.getDeviceName()) + ", " + how);
+        link.connect(result);
+    }
+
     private function label(name as String or Null) as String {
         return name != null ? name : "a BMS with no name";
     }
@@ -513,7 +591,49 @@ class ProbeLink extends BleLink {
                 + ", mfr " + (result.getManufacturerSpecificDataIterator().next() != null ? "yes" : "no")
                 + ", FF00 " + (ff00 ? "yes" : "no") + (kept ? "" : ", R13 drops it"));
         }
+        if (kept) {
+            logRaw(result.getRawData());
+        }
+        logManufacturerData(result, name);
         BleLink.report(result);
+    }
+
+    // Question 2: the bytes the watch received, once per distinct content, 16 to a line.
+    private function logRaw(raw as ByteArray) as Void {
+        if (!probe.firstTime("raw " + hex(raw, 0, raw.size()))) {
+            return;
+        }
+        probe.log("raw " + raw.size() + " B:");
+        for (var at = 0; at < raw.size(); at += 16) {
+            probe.log(hex(raw, at, at + 16 < raw.size() ? at + 16 : raw.size()));
+        }
+    }
+
+    // Question 2: every 4-byte manufacturer entry, even in a result R13 drops, such as a scan
+    // response that arrives as a result of its own.
+    private function logManufacturerData(result as BluetoothLowEnergy.ScanResult, name as String or Null) as Void {
+        var entries = result.getManufacturerSpecificDataIterator();
+        for (var entry = entries.next(); entry != null; entry = entries.next()) {
+            if (!(entry instanceof Dictionary)) {
+                continue;
+            }
+            var companyId = entry[:companyId];
+            var data = entry[:data];
+            if (companyId instanceof Number && data instanceof ByteArray && data.size() == 4) {
+                var key = Jbd.addressFrom(companyId, data);
+                probe.once("mfr " + companyId.format("%04X") + " " + hex(data, 0, data.size())
+                    + ", name " + (name != null ? name : "none") + ", key " + (key != null ? key : "none")
+                    + ", hasAddress " + (key != null ? probe.hasAddress(result, key) : "no"));
+            }
+        }
+    }
+
+    private function hex(bytes as ByteArray, from as Number, to as Number) as String {
+        var text = "";
+        for (var i = from; i < to; i++) {
+            text += (i > from ? " " : "") + bytes[i].format("%02X");
+        }
+        return text;
     }
 
     protected function failed(call as String, message as String or Null) as Void {
