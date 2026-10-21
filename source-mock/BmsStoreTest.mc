@@ -264,6 +264,39 @@ function storeReusesACounterKeyAfterAForget(logger as Logger) as Boolean {
     }
 }
 
+// A counter key names no battery, so a cycle that a corrupt bmses left under it isn't the new BMS's.
+(:test)
+function storeClearsAnOrphanedCycleWhenACounterKeyIsReused(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        var ok = CycleCases.equal(logger, store.add(null, "Old battery", "old-handle"), "1");
+        store.saveCycle("1", CycleCases.cycleAfter(2));
+        Storage.setValue("bmses", "corrupt");
+        ok = CycleCases.equal(logger, store.add(null, "New battery", "new-handle"), "1") && ok;
+        return CycleCases.equal(logger, store.cycle("1").size(), 0) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// An address names one battery, so a new entry under it keeps the cycle a corrupt bmses left.
+(:test)
+function storeKeepsTheCycleOfANewEntryUnderAnAddress(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        var ok = CycleCases.equal(logger, store.add(StoreCases.OWNER, "Old battery", "old-handle"), StoreCases.OWNER);
+        store.saveCycle(StoreCases.OWNER, CycleCases.cycleAfter(2));
+        Storage.setValue("bmses", "corrupt");
+        ok = CycleCases.equal(logger, store.add(StoreCases.OWNER, "New battery", "new-handle"), StoreCases.OWNER)
+            && ok;
+        return CycleCases.equal(logger, store.cycle(StoreCases.OWNER).size(), 2) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
 // D18 and D29: BMS <n> takes the smallest n no saved BMS is named, whatever the keys, until a scan reports a name.
 (:test)
 function storeNamesAnUnnamedBmsByTheSmallestFreeNumber(logger as Logger) as Boolean {

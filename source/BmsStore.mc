@@ -48,6 +48,11 @@ class BmsStore {
             return null;
         }
         var bms = new SavedBms(key != null ? key : counterKey(saved), name != null ? name : counterName(saved));
+        if (key == null) {
+            // A counter key names no battery: a cycle under it is an earlier BMS's that a corrupt bmses lost, and
+            // isn't this one's. An address keeps its cycle, as it names the same battery.
+            Storage.deleteValue(Stored.CYCLE + bms.key);
+        }
         Storage.setValue(SCAN + bms.key, handle);
         saved.add(bms);
         write(saved);
