@@ -1,0 +1,399 @@
+import Toybox.Application;
+import Toybox.BluetoothLowEnergy;
+import Toybox.Lang;
+import Toybox.System;
+import Toybox.Time;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+// The probe (D10): drives BleLink by hand and logs what the watch does, for docs/probe.md.
+// It sends only Jbd.REQUEST_BASIC (R26), and its Storage keys start with probe-.
+class Probe {
+
+    static const MAX_LINES = 60;
+    static const MAX_SEEN = 32;
+    // The first BMS a run finds; the next launch connects to it with no scan.
+    static const SCAN_KEY = "probe-scan";
+    // [start, last heartbeat, last input] in UTC s, then 1 when BACK ended the run.
+    static const ALIVE_KEY = "probe-alive";
+    static const HEARTBEAT_S = 5;
+    // D8: a reply within 2 s, 3 resends, a poll every 5 s.
+    static const REPLY_MS = 2000;
+    static const SENDS = 4;
+    static const POLL_MS = 5000;
+
+    // Oldest first; each line starts with the seconds since start.
+    var lines as Array<String> = [] as Array<String>;
+    // Lines hidden below the screen's last one; 0 follows new lines.
+    var scroll as Number = 0;
+
+    private var seen as Array<String> = [] as Array<String>;
+    private var link as ProbeLink;
+    private var timer as Timer.Timer;
+    private var buffer as FrameBuffer;
+    private var startMs as Number;
+    private var startUtc as Number;
+    private var inputMs as Number;
+    private var inputUtc as Number;
+    private var ticks as Number = 0;
+    private var closedByBack as Boolean = false;
+    // What START connects to: the saved result, then the first one this run finds.
+    private var target as BluetoothLowEnergy.ScanResult or Null;
+    private var targetSaved as Boolean = false;
+    private var foundThisRun as Boolean = false;
+    private var scanning as Boolean = false;
+    private var adverts as Number = 0;
+    private var advertMs as Number or Null;
+    // From connect until release; the system may reconnect a paired device by itself.
+    private var paired as Boolean = false;
+    private var connectMs as Number = 0;
+    private var connectedMs as Number or Null;
+    private var ready as Boolean = false;
+    private var polling as Boolean = false;
+    private var awaiting as Boolean = false;
+    private var attempt as Number = 0;
+    private var requestMs as Number = 0;
+    private var sendMs as Number = 0;
+    private var heardMs as Number or Null;
+    // Notification sizes since the last complete frame.
+    private var sizes as Array<Number> = [] as Array<Number>;
+
+    function initialize() {
+        startMs = System.getTimer();
+        inputMs = startMs;
+        startUtc = Time.now().value();
+        inputUtc = startUtc;
+        buffer = new FrameBuffer();
+        log("probe start");
+        previousRun();
+        link = new ProbeLink(self);
+        link.setListener(self);
+        var stored = Storage.getValue(SCAN_KEY);
+        if (stored instanceof BluetoothLowEnergy.ScanResult) {
+            target = stored;
+            targetSaved = true;
+            log("saved " + label(stored.getDeviceName()) + ": START connects with no scan, tap scans");
+        } else {
+            setScan(true);
+        }
+        timer = new Timer.Timer();
+        timer.start(method(:tick), 1000, true);
+    }
+
+    function log(text as String) as Void {
+        var line = (System.getTimer() - startMs) / 1000 + " " + text;
+        System.println(line);
+        lines.add(line);
+        if (lines.size() > MAX_LINES) {
+            lines = lines.slice(1, null);
+        }
+        if (scroll > 0) {
+            scroll = scroll + 1 < lines.size() ? scroll + 1 : lines.size() - 1;
+        }
+        WatchUi.requestUpdate();
+    }
+
+    // Logs text the first time it comes up since the scan started.
+    function once(text as String) as Void {
+        for (var i = 0; i < seen.size(); i++) {
+            if (seen[i].equals(text)) {
+                return;
+            }
+        }
+        if (seen.size() >= MAX_SEEN) {
+            seen = seen.slice(1, null);
+        }
+        seen.add(text);
+        log(text);
+    }
+
+    // Every input resets the time since the last one (question 4); event is null for a scroll.
+    function input(event as String or Null) as Void {
+        inputMs = System.getTimer();
+        inputUtc = Time.now().value();
+        if (event != null) {
+            log(event);
+        }
+    }
+
+    function scrollBy(count as Number) as Void {
+        var next = scroll + count;
+        scroll = next < 0 ? 0 : next < lines.size() ? next : lines.size() - 1;
+        WatchUi.requestUpdate();
+    }
+
+    // A tap pauses or resumes polling while live, and otherwise turns the scan on or off.
+    function tap() as Void {
+        if (ready) {
+            polling = !polling;
+            awaiting = false;
+            log(polling ? "polling on" : "polling paused: tap resumes");
+            if (polling) {
+                request();
+            }
+        } else if (paired) {
+            log("connecting: START releases");
+        } else {
+            setScan(!scanning);
+        }
+    }
+
+    // START connects to the target, or releases the link.
+    function pressStart() as Void {
+        var target = self.target;
+        if (paired) {
+            link.release();
+            paired = false;
+            scanning = false;
+            disconnected();
+            log("released");
+        } else if (target != null) {
+            if (scanning) {
+                setScan(false);
+            }
+            paired = true;
+            connectMs = System.getTimer();
+            log("connect to " + label(target.getDeviceName()) + (targetSaved ? ", saved earlier, no scan" : ""));
+            link.connect(target);
+        } else {
+            log("nothing found yet: tap scans");
+        }
+    }
+
+    function exit() as Void {
+        timer.stop();
+        closedByBack = true;
+        heartbeat();
+        link.release();
+    }
+
+    // Writes the figures the next launch reports, so question 4 survives the app closing.
+    function heartbeat() as Void {
+        try {
+            Storage.setValue(ALIVE_KEY, [startUtc, Time.now().value(), inputUtc, closedByBack ? 1 : 0]
+                as Array<Storage.ValueType>);
+        } catch (e instanceof Lang.Exception) {
+            log("error heartbeat: " + e.getErrorMessage());
+        }
+    }
+
+    function clock() as String {
+        var now = System.getTimer();
+        return (now - startMs) / 1000 + " s, input " + (now - inputMs) / 1000 + " s ago";
+    }
+
+    function status() as String {
+        var now = System.getTimer();
+        if (ready) {
+            return polling ? "live, polling" : "live, paused";
+        }
+        if (connectedMs != null) {
+            return "connected";
+        }
+        if (paired) {
+            return "connecting " + (now - connectMs) / 1000 + " s";
+        }
+        if (scanning) {
+            var last = advertMs;
+            return "scan: " + adverts + " adv" + (last == null ? "" : ", last " + (now - last) / 1000 + " s ago");
+        }
+        return "idle";
+    }
+
+    function tick() as Void {
+        ticks++;
+        if (ticks % HEARTBEAT_S == 0) {
+            heartbeat();
+        }
+        var now = System.getTimer();
+        if (ready && awaiting && now - sendMs >= REPLY_MS) {
+            if (attempt < SENDS) {
+                log("no reply in 2 s, send #" + (attempt + 1));
+                send(attempt + 1);
+            } else {
+                awaiting = false;
+                log("no reply after " + SENDS + " sends");
+            }
+        } else if (ready && polling && !awaiting && now - requestMs >= POLL_MS) {
+            request();
+        }
+        WatchUi.requestUpdate();
+    }
+
+    function onFound(key as String or Null, name as String or Null, handle as Handle) as Void {
+        adverts++;
+        advertMs = System.getTimer();
+        if (!foundThisRun && handle instanceof BluetoothLowEnergy.ScanResult) {
+            foundThisRun = true;
+            target = handle;
+            targetSaved = false;
+            try {
+                Storage.setValue(SCAN_KEY, handle);
+                log("saved " + label(name) + " as " + SCAN_KEY + ": START connects");
+            } catch (e instanceof Lang.Exception) {
+                log("error saving " + SCAN_KEY + ": " + e.getErrorMessage());
+            }
+        }
+    }
+
+    function onConnected() as Void {
+        var now = System.getTimer();
+        connectedMs = now;
+        log("connected " + (now - connectMs) + " ms after connect");
+        link.enableNotifications();
+    }
+
+    function onReady() as Void {
+        ready = true;
+        polling = true;
+        log("notifications on");
+        request();
+    }
+
+    function onChunk(bytes as ByteArray) as Void {
+        var now = System.getTimer();
+        heardMs = now;
+        sizes.add(bytes.size());
+        var frame = buffer.add(bytes);
+        if (frame == null) {
+            return;
+        }
+        log("reply " + frame.size() + " B in " + joined(sizes) + " B, "
+            + (awaiting ? (now - sendMs) + " ms after send #" + attempt : "unrequested"));
+        sizes = [] as Array<Number>;
+        awaiting = false;
+        var reading = Jbd.decodeBasic(frame);
+        if (reading == null) {
+            log("not a basic-information reply");
+        } else {
+            log((reading.voltage / 100.0).format("%.2f") + " V, " + (reading.current / 100.0).format("%.2f") + " A, "
+                + reading.soc + "%");
+        }
+    }
+
+    function onDisconnected() as Void {
+        var connected = connectedMs;
+        log(connected == null ? "disconnected"
+            : "disconnected after " + (System.getTimer() - connected) / 1000 + " s");
+        disconnected();
+    }
+
+    private function disconnected() as Void {
+        connectedMs = null;
+        ready = false;
+        polling = false;
+        awaiting = false;
+    }
+
+    private function setScan(on as Boolean) as Void {
+        scanning = on;
+        if (on) {
+            seen = [] as Array<String>;
+            adverts = 0;
+            advertMs = null;
+        }
+        log(on ? "scan on" : "scan off");
+        link.scan(on);
+    }
+
+    // Starts a request, whose first send reports how long the BMS has been quiet (question 7).
+    private function request() as Void {
+        if (sizes.size() > 0) {
+            log("no frame from " + joined(sizes) + " B");
+            sizes = [] as Array<Number>;
+        }
+        buffer.reset();
+        var heard = heardMs;
+        requestMs = System.getTimer();
+        log("send #1, " + (heard == null ? "nothing heard yet" : "BMS quiet " + (requestMs - heard) / 1000 + " s"));
+        send(1);
+    }
+
+    private function send(attempt as Number) as Void {
+        self.attempt = attempt;
+        awaiting = true;
+        sendMs = System.getTimer();
+        link.write(Jbd.REQUEST_BASIC);
+    }
+
+    private function previousRun() as Void {
+        var alive = Storage.getValue(ALIVE_KEY);
+        if (!(alive instanceof Array) || alive.size() != 4) {
+            return;
+        }
+        var start = alive[0];
+        var beat = alive[1];
+        var input = alive[2];
+        var back = alive[3];
+        if (start instanceof Number && beat instanceof Number && input instanceof Number && back instanceof Number) {
+            log("last run: " + (beat - start) + " s, " + (back == 1 ? "closed by BACK" : "not closed by BACK")
+                + ", last input " + (beat - input) + " s before its end");
+        }
+    }
+
+    private function label(name as String or Null) as String {
+        return name != null ? name : "a BMS with no name";
+    }
+
+    private function joined(numbers as Array<Number>) as String {
+        var text = "";
+        for (var i = 0; i < numbers.size(); i++) {
+            text += (i > 0 ? "+" : "") + numbers[i];
+        }
+        return text;
+    }
+}
+
+// BleLink, plus a log line for each callback the Link interface hides, so a failed watch run shows why.
+class ProbeLink extends BleLink {
+
+    private var probe as Probe;
+
+    function initialize(probe as Probe) {
+        self.probe = probe;
+        BleLink.initialize();
+    }
+
+    function onProfileRegister(uuid as BluetoothLowEnergy.Uuid, status as BluetoothLowEnergy.Status) as Void {
+        probe.log("profile FF00, status " + status);
+        BleLink.onProfileRegister(uuid, status);
+    }
+
+    function onScanStateChange(scanState as BluetoothLowEnergy.ScanState,
+            status as BluetoothLowEnergy.Status) as Void {
+        probe.log("scan state " + scanState + ", status " + status);
+    }
+
+    function onDescriptorWrite(descriptor as BluetoothLowEnergy.Descriptor,
+            status as BluetoothLowEnergy.Status) as Void {
+        if (status != BluetoothLowEnergy.STATUS_SUCCESS) {
+            probe.log("CCCD write, status " + status);
+        }
+        BleLink.onDescriptorWrite(descriptor, status);
+    }
+
+    // Whether a write without response calls back at all.
+    function onCharacteristicWrite(characteristic as BluetoothLowEnergy.Characteristic,
+            status as BluetoothLowEnergy.Status) as Void {
+        probe.once("FF02 write callback, status " + status);
+    }
+
+    // Question 2: each distinct advertisement R13 keeps, and any it drops whose key hasAddress confirms,
+    // as when the manufacturer data comes in a scan response of its own.
+    protected function report(result as BluetoothLowEnergy.ScanResult) as Void {
+        var name = result.getDeviceName();
+        var key = keyOf(result);
+        var ff00 = listsFf00(result);
+        var kept = Links.keeps(name, ff00);
+        if (kept || key != null) {
+            probe.once("adv " + (name != null ? name : "no name") + ", key " + (key != null ? key : "none")
+                + ", mfr " + (result.getManufacturerSpecificDataIterator().next() != null ? "yes" : "no")
+                + ", FF00 " + (ff00 ? "yes" : "no") + (kept ? "" : ", R13 drops it"));
+        }
+        BleLink.report(result);
+    }
+
+    protected function failed(call as String, message as String or Null) as Void {
+        probe.log("error " + call + ": " + message);
+    }
+}

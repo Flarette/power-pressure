@@ -1,0 +1,3 @@
+# The probe build (D10, D19): the live app with the probe's screen in place of the app's. Never shipped.
+base.sourcePath = $(base.sourcePath);source-probe
+base.excludeAnnotations = mock;app

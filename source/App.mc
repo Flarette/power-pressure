@@ -11,9 +11,17 @@ class PowerPressureApp extends Application.AppBase {
     }
 
     // Strict type checking (-l 3) rejects app-only views in an app that has a glance unless this check is off.
-    (:typecheck(disableGlanceCheck))
+    // The probe build drops this :app view for the :probe one below (D19).
+    (:typecheck(disableGlanceCheck), :app)
     function getInitialView() as [Views] or [Views, InputDelegates] {
         return [new PlaceholderView()];
+    }
+
+    // The probe's screen (D10), which measures the watch's BLE and input facts.
+    (:typecheck(disableGlanceCheck), :probe)
+    function getInitialView() as [Views] or [Views, InputDelegates] {
+        var probe = new Probe();
+        return [new ProbeView(probe), new ProbeDelegate(probe)];
     }
 
     (:glance)
