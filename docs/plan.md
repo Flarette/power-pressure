@@ -123,6 +123,7 @@ review.
 | D26 | Durations: under 24 h they're rounded to the nearest minute, with a floor of `1 min`, so a time under 30 s reads `1 min left`. From 24 h they're rounded to the nearest hour: 2 d 3 h 50 min reads `2 d 4 h left`. A rounding that reaches the next unit moves to it: 23 h 59 min 30 s reads `1 d left`. |
 | D27 | Format edge rules: the 24-hour clock pads the hour (`09:42`) and the 12-hour clock doesn't (`9:42 AM`). A rate rounds half away from zero to one decimal and keeps its sign, and a rate that rounds to zero reads `0.0%/h`. `ellipsize` returns `...` alone when nothing else fits, even if the dots are wider than the space; callers give a line at least that wide. Arithmetic on durations and clock times never overflows a 32-bit Number. |
 | D28 | Page and glance edges: `center` and the glance's `empty` are always drawn in LABEL. `pages == 0` means nothing is saved, which gives `No BMS yet` (or `No BMS found` after a scan finds nothing). A saved BMS with no snapshot yet shows the track-only ring, a null top line, and the center `No data yet`, with the status's foot and action; its glance shows the title and `No data yet` as `empty`. A run-out of a Full or Disconnected estimate shows the word alone in gray, with `No estimate after 12 h`. Every ALERT foot is bold. `live` is appended to the cycle whenever it isn't null, whatever the status. The top line reads `Last seen <age>` exactly when the estimate has run out, and `Updated <age>` otherwise. |
+| D29 | Saved-BMS details. A counter key is the smallest positive whole number not already used as a saved key, as a decimal string such as `"1"`; it can't collide with an address, which has colons. `BMS <n>` takes the smallest `n` that no saved BMS is named, whatever its key. Adding a BMS that's already saved replaces its name with any reported name, keeps the name when none is reported, and rewrites `scan-<key>` only when the new handle isn't `equals` to the saved one. An add matches its saved entry before checking the 8-BMS limit. `list()` drops anything but pairs of two strings; `cycle(key)` drops snapshots that `fromArray` rejects; `lastKey()` is null unless `last` names a saved BMS; `forget` deletes `last` only when it names that BMS. The `scan-` prefix lives only in `BmsStore.mc`. |
 | D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and ignores GATT callbacks unless a device is paired and connected. Until probe question 8 is answered, every connection callback while a device is paired counts as that device's. Its protected hooks `report`, `keyOf`, `listsFf00`, `owns`, and `failed` exist for the probe's subclass. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
 
 ## Environment
@@ -1020,3 +1021,14 @@ photos. Answers so far:
   then "continue"). Later connections didn't show it. D8's 15 s connect
   timeout may expire while the owner reads it, so WP8 must allow for it.
 - WP8 waits for the rest of the run, as the owner asked.
+
+### 22 October 2026, WP7 questions
+
+- **Q1 to Q3, counter keys, `BMS <n>`, and duplicate adds.** Ruled as the
+  agent recommended (D29). Reusing a counter key after a forget is safe,
+  because `forget` deletes that key's handle and cycle.
+- **Open, waiting for probe v2's question 9.** With no manufacturer data,
+  a rescan of a saved BMS is matched only by `ScanResult.equals`. If
+  `equals` fails across scans, every rescan would save a duplicate. How
+  BMSes are told apart (R12) goes back to the owner with that answer; the
+  matching rule lives in `BmsStore.add`, not in the Storage format.
