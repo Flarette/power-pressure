@@ -80,6 +80,14 @@ module JbdFrames {
         return bytes;
     }
 
+    // Complete frames that only the checksum check, or only the end-byte check, rejects.
+    function corrupted() as Dictionary<String, ByteArray> {
+        return {
+            "checksum" => changed(DOCUMENT, 32, 0xFE),
+            "end byte 00" => changed(DOCUMENT, 33, 0x00)
+        } as Dictionary<String, ByteArray>;
+    }
+
     // Feeds frame in chunks of size bytes: no add returns a frame until the last, which returns frame.
     function completesOnLastChunk(logger as Logger, buffer as FrameBuffer, frame as ByteArray,
             size as Number) as Boolean {
@@ -158,13 +166,10 @@ function decodeBasicIgnoresBytesAfterTheTemperatures(logger as Logger) as Boolea
 
 (:test)
 function decodeBasicRejectsBrokenFrames(logger as Logger) as Boolean {
-    var cases = {
-        "checksum" => JbdFrames.changed(JbdFrames.DOCUMENT, 32, 0xFE),
-        "status 0x80" => JbdFrames.STATUS_ERROR,
-        "end byte 00" => JbdFrames.changed(JbdFrames.DOCUMENT, 33, 0x00),
-        "no end byte" => JbdFrames.DOCUMENT.slice(0, 33),
-        "22-byte payload" => JbdFrames.SHORT
-    } as Dictionary<String, ByteArray>;
+    var cases = JbdFrames.corrupted();
+    cases.put("status 0x80", JbdFrames.STATUS_ERROR);
+    cases.put("no end byte", JbdFrames.DOCUMENT.slice(0, 33));
+    cases.put("22-byte payload", JbdFrames.SHORT);
     var names = cases.keys();
     var ok = true;
     for (var i = 0; i < names.size(); i++) {
@@ -215,6 +220,26 @@ function frameBufferResetDropsAPartialFrame(logger as Logger) as Boolean {
     buffer.add(JbdFrames.DOCUMENT.slice(0, 20));
     buffer.reset();
     return JbdFrames.completesOnLastChunk(logger, buffer, JbdFrames.DOCUMENT, 1);
+}
+
+(:test)
+function frameBufferRejectsCorruptFrames(logger as Logger) as Boolean {
+    var cases = JbdFrames.corrupted();
+    var names = cases.keys();
+    var buffer = new FrameBuffer();
+    var ok = true;
+    for (var i = 0; i < names.size(); i++) {
+        if (buffer.add(cases[names[i]] as ByteArray) != null) {
+            logger.error(names[i] + ": completed");
+            ok = false;
+        }
+        // One-byte chunks never restart the buffer, so they complete only if the rejected frame was cleared.
+        if (!JbdFrames.completesOnLastChunk(logger, buffer, JbdFrames.DOCUMENT, 1)) {
+            logger.error(names[i] + ": the next frame did not complete");
+            ok = false;
+        }
+    }
+    return ok;
 }
 
 (:test)
