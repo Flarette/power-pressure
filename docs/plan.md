@@ -122,6 +122,7 @@ review.
 | D25 | `Cycle.estimate` never divides by zero: a nominal capacity of 0 or less gives a null estimate, and a rate that is still 0 after D22, or one whose sign disagrees with the state (both only from a stored snapshot whose state disagrees with its current), projects flat with null watts, time left, and rate per hour, running out only with the cap. `Snapshot.fromArray` also rejects a nominal of 0 or less. |
 | D26 | Durations: under 24 h they're rounded to the nearest minute, with a floor of `1 min`, so a time under 30 s reads `1 min left`. From 24 h they're rounded to the nearest hour: 2 d 3 h 50 min reads `2 d 4 h left`. A rounding that reaches the next unit moves to it: 23 h 59 min 30 s reads `1 d left`. |
 | D27 | Format edge rules: the 24-hour clock pads the hour (`09:42`) and the 12-hour clock doesn't (`9:42 AM`). A rate rounds half away from zero to one decimal and keeps its sign, and a rate that rounds to zero reads `0.0%/h`. `ellipsize` returns `...` alone when nothing else fits, even if the dots are wider than the space; callers give a line at least that wide. Arithmetic on durations and clock times never overflows a 32-bit Number. |
+| D28 | Page and glance edges: `center` and the glance's `empty` are always drawn in LABEL. `pages == 0` means nothing is saved, which gives `No BMS yet` (or `No BMS found` after a scan finds nothing). A saved BMS with no snapshot yet shows the track-only ring, a null top line, and the center `No data yet`, with the status's foot and action; its glance shows the title and `No data yet` as `empty`. A run-out of a Full or Disconnected estimate shows the word alone in gray, with `No estimate after 12 h`. Every ALERT foot is bold. `live` is appended to the cycle whenever it isn't null, whatever the status. The top line reads `Last seen <age>` exactly when the estimate has run out, and `Updated <age>` otherwise. |
 | D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and ignores GATT callbacks unless a device is paired and connected. Until probe question 8 is answered, every connection callback while a device is paired counts as that device's. Its protected hooks `report`, `keyOf`, `listsFf00`, `owns`, and `failed` exist for the probe's subclass. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
 
 ## Environment
@@ -969,3 +970,25 @@ can show.
   asked for them to be recorded, along with tests that tell them apart.
 - **Overflow.** `seconds + 30` and `utc + tzOffset` overflow near the
   32-bit limit, so both are computed with quotients and remainders.
+
+### 22 October 2026, WP6 questions
+
+- **Q1, center color.** `ScreenModel` has no color for `center`. Ruled:
+  the view draws it, and the glance's `empty`, in LABEL, like the top line
+  and the joiner (D28).
+- **Q2, a saved BMS with no snapshot.** The rows don't cover it. Ruled:
+  the center `No data yet`. `No BMS yet` would deny that a BMS is saved,
+  and a blank center would look broken. `pages == 0` is the caller's way
+  of saying nothing is saved (D28). `No data yet` is new text, for the
+  owner to check.
+- **Q3, a capped Full or Disconnected.** Ruled by R27: the word alone, in
+  gray, with `No estimate after 12 h` (D28).
+- **Q4, an output-off foot.** Ruled: every ALERT foot is bold (D28).
+- **Q5, `live` outside STATUS_LIVE.** Ruled: append it whenever it isn't
+  null (D28). Appending it again doesn't change the estimate, so this
+  works however WP8 passes the cycle after a lost connection.
+- **The agent's rules from the rows** are accepted: the status picks the
+  foot and action, the data picks everything else; while live the tier
+  is TIER_LIVE and watts come from the reading; a run-out screen has no
+  triangle, ` at ` with the snapshot's clock time, and gray colors.
+  Helpers that both models share live in the `(:glance)` `GlanceModel.mc`.
