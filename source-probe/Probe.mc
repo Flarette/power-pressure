@@ -21,6 +21,9 @@ class Probe {
     static const REPLY_MS = 2000;
     static const SENDS = 4;
     static const POLL_MS = 5000;
+    // A write with no onCharacteristicWrite by then counts as finished; one poll apart, two writes
+    // can't overlap.
+    static const WRITE_TIMEOUT_MS = 5000;
 
     // Oldest first; each line starts with the seconds since start.
     var lines as Array<String> = [] as Array<String>;
@@ -54,10 +57,12 @@ class Probe {
     private var attempt as Number = 0;
     private var requestMs as Number = 0;
     private var sendMs as Number = 0;
-    // From an FF02 write until its onCharacteristicWrite; nothing is sent meanwhile.
+    // From an FF02 write until its onCharacteristicWrite or WRITE_TIMEOUT_MS; nothing is sent meanwhile.
     private var writePending as Boolean = false;
     private var writeMs as Number = 0;
     private var pendingLogged as Boolean = false;
+    // Whether this connection logged a write timeout; later ones clear the flag silently.
+    private var timeoutLogged as Boolean = false;
     // FF02 writes completed in this connection.
     private var writesDone as Number = 0;
     // Errors BleLink reported, so send() can tell a write that failed at once.
@@ -220,7 +225,14 @@ class Probe {
             heartbeat();
         }
         var now = System.getTimer();
-        // A resend or a poll waits for the pending write's callback.
+        if (ready && writePending && now - writeMs >= WRITE_TIMEOUT_MS) {
+            writePending = false;
+            if (!timeoutLogged) {
+                timeoutLogged = true;
+                log("no FF02 write callback in 5 s");
+            }
+        }
+        // A resend or a poll waits for the pending write's callback, or for its timeout.
         if (ready && writePending && !pendingLogged && now - writeMs >= REPLY_MS) {
             pendingLogged = true;
             log("write still pending " + (now - writeMs) + " ms");
@@ -260,6 +272,7 @@ class Probe {
         connectedMs = now;
         writePending = false;
         writesDone = 0;
+        timeoutLogged = false;
         log("connected " + (now - connectMs) + " ms after connect");
         link.enableNotifications();
     }

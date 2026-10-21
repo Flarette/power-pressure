@@ -52,8 +52,8 @@ the app's data never meets it.
 | BACK, the bottom button | Ends the probe | Ends the probe |
 
 Each input is logged. Swipes count as input but add no log line, so swipe up to keep the probe
-open without changing anything else. While live, the probe sends a request every 5 s, and it
-sends nothing while the watch hasn't reported the previous write.
+open without changing anything else. While live, the probe sends a request every 5 s. Before it
+sends again, it waits up to 5 s for the watch to report the previous write.
 
 ## Launch states
 
@@ -96,14 +96,15 @@ This run answers questions 2, 3, 6, 7, and 8. Steps 1, 8, 9, and 10 are its slee
    - `CCCD callback, same device yes` or `no`, then `notifications on` or a
      `CCCD write, status ...` line.
    - `send #1, nothing heard yet`.
-   - `FF02 write done in ... ms, status ...`, or `write still pending ... ms`.
+   - `FF02 write done in ... ms, status ...`, or `write still pending ... ms` and then
+     `no FF02 write callback in 5 s`.
    - `FF01 callback, same device yes` or `no`.
    - Every `reply ... after send #n` and `no reply in ... ms, send #n` line, up to the first reply
      or `no reply after 4 sends`.
    - The readings line, for example `26.08 V, -7.54 A, 37%`.
-1. If the second line shows `write pending` for more than 10 seconds, write that down. The watch
-   isn't reporting the write, so the probe sends nothing more on this connection. Press START
-   twice to reconnect, and go on.
+1. If the log shows `no FF02 write callback in 5 s`, write it down: writes without response never
+   call back on this watch, and WP8 needs that. The probe logs the line once per connection,
+   counts each such write as finished after 5 seconds, and keeps polling.
 1. Let it poll for 30 seconds. Write down the size list in each `reply` line, for example the
    `20+14` in `reply 34 B in 20+14 B, 180 ms after send #1`, and every `partial` line.
 1. **Sleep part:** tap the screen once. The log shows `polling paused: tap resumes`.
@@ -161,7 +162,8 @@ This run answers question 4.
 1. Every few minutes, raise your wrist and look without touching. When the watch shows the watch
    face instead of the probe, write down the stopwatch time.
 1. If the probe is still open after 30 minutes, write that down, and press BACK.
-1. Open **Power Pressure** again. Write down the
+1. Open **Power Pressure** again. Run 3's BMS is still saved, so the second line reads `idle`.
+   Don't tap before you've read the `last run` line. Write down the
    `last run: ... s, not closed by BACK, last input ... s before its end` line. The last number is
    how long the watch waited after your last input, give or take 5 seconds. If no `last run` line
    appears, the watch didn't save it: use the stopwatch time.
@@ -180,6 +182,10 @@ This run answers question 4.
 | 7. Does the first request after the BMS sleeps get an answer, or does it need a resend? | 1 | After `send #1, nothing heard yet` and after `send #1, BMS quiet ... s`, one of three outcomes: **the write failed**, shown by `FF02 write done in ... ms, status` with a status other than `0`, or an `error FF02 requestWrite` or `error write` line; **the write succeeded but the BMS never replied**, shown by `FF02 write done ..., status 0` and then `no reply after 4 sends`; or **the BMS replied after send #n**, shown by `reply ... after send #n`, where `#1` means no resend |
 | 8. Is the Device in the callbacks the same object as the one `pairDevice` returned? | 1, 3 | `connection state ..., same device yes/no`, `CCCD callback, same device yes/no`, and `FF01 callback, same device yes/no` |
 
+For question 7, `no FF02 write callback in 5 s` means that writes without response never call
+back on this watch. Write it down; WP8 needs it. After that line, a `no reply after 4 sends`
+shows that the BMS never replied, but not whether the writes reached it.
+
 ## Other lines to copy
 
 Write these down whenever they appear:
@@ -188,6 +194,8 @@ Write these down whenever they appear:
 - `scan state ..., status ...`: the scan started or stopped. Status `0` means success.
 - `CCCD write, status ...`: turning on notifications failed.
 - `write still pending ... ms`: the watch hadn't reported a write 2 seconds after it was sent.
+- `no FF02 write callback in 5 s`: the watch never reported a write without response, so the
+  probe counted it as finished.
 - `FF02 write done in ... ms, status ...` after the fifth write of a connection: a write failed.
 - `FF02 write callback with no write pending, status ...`: the watch reported a write the probe
   wasn't waiting for.
