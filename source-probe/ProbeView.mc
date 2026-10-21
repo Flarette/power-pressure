@@ -111,13 +111,13 @@ class ProbeDelegate extends WatchUi.BehaviorDelegate {
 
     function onNextPage() as Boolean {
         probe.input(null);
-        probe.scrollBy(-5);
+        probe.scrollBy(-1);
         return true;
     }
 
     function onPreviousPage() as Boolean {
         probe.input(null);
-        probe.scrollBy(5);
+        probe.scrollBy(1);
         return true;
     }
 

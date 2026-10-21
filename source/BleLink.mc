@@ -16,7 +16,10 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
     private var scanWanted as Boolean = false;
     // A connect that waits for the registration.
     private var held as BluetoothLowEnergy.ScanResult or Null;
+    // The device pairDevice returned; callbacks may carry another object for it (question 8).
     private var device as BluetoothLowEnergy.Device or Null;
+    // Cleared by unpair, so GATT callbacks from a released device are ignored.
+    private var connected as Boolean = false;
 
     function initialize() {
         BleDelegate.initialize();
@@ -97,7 +100,11 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
     }
 
     function onProfileRegister(uuid as BluetoothLowEnergy.Uuid, status as BluetoothLowEnergy.Status) as Void {
-        if (!service.equals(uuid) || status != BluetoothLowEnergy.STATUS_SUCCESS) {
+        if (!service.equals(uuid)) {
+            return;
+        }
+        if (status != BluetoothLowEnergy.STATUS_SUCCESS) {
+            failed("registerProfile", "status " + status);
             return;
         }
         registered = true;
@@ -121,12 +128,13 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
 
     function onConnectedStateChanged(device as BluetoothLowEnergy.Device,
             state as BluetoothLowEnergy.ConnectionState) as Void {
-        // Released: a late callback for the unpaired device.
+        // Released: a late callback for the unpaired device. While a device is paired, every callback
+        // counts as its own until question 8 says whether owns() can tell them apart.
         if (self.device == null) {
             return;
         }
-        if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
-            self.device = device;
+        connected = state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED;
+        if (connected) {
             listener.onConnected();
         } else {
             listener.onDisconnected();
@@ -135,6 +143,9 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
 
     function onDescriptorWrite(descriptor as BluetoothLowEnergy.Descriptor,
             status as BluetoothLowEnergy.Status) as Void {
+        if (device == null || !connected) {
+            return;
+        }
         if (status == BluetoothLowEnergy.STATUS_SUCCESS
                 && BluetoothLowEnergy.cccdUuid().equals(descriptor.getUuid())) {
             listener.onReady();
@@ -143,6 +154,9 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
 
     function onCharacteristicChanged(characteristic as BluetoothLowEnergy.Characteristic,
             value as ByteArray) as Void {
+        if (device == null || !connected) {
+            return;
+        }
         if (notifier.equals(characteristic.getUuid())) {
             listener.onChunk(value);
         }
@@ -189,6 +203,11 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
         return false;
     }
 
+    // Whether device is the object pairDevice returned. Nothing here acts on it yet.
+    protected function owns(device as BluetoothLowEnergy.Device) as Boolean {
+        return self.device != null && device.equals(self.device);
+    }
+
     protected function failed(call as String, message as String or Null) as Void {
         System.println("BleLink " + call + ": " + message);
     }
@@ -217,6 +236,7 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
     private function unpair() as Void {
         var paired = device;
         device = null;
+        connected = false;
         if (paired != null) {
             try {
                 BluetoothLowEnergy.unpairDevice(paired);

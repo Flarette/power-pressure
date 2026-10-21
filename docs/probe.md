@@ -38,10 +38,11 @@ the app's data never meets it.
   `12 s, input 4 s ago`.
 - **Second line:** the link status. While scanning, it reads `scan: 3 adv, last 1 s ago`: the
   number of BMS advertisements since the scan started, and the age of the newest one. Otherwise
-  it reads `connecting 4 s`, `connected`, `live, polling`, `live, paused`, or `idle`.
+  it reads `connecting 4 s`, `connected`, `live, polling`, `live, paused`, or `idle`. While a
+  request waits for the watch to report its write, `, write pending 3 s` follows.
 - **Log:** the lines below, newest at the bottom. Each one starts with the seconds since the
-  probe started. The log keeps the last 60 lines. Swipe down to see older lines, and swipe up to
-  return to the newest.
+  probe started. The log keeps the last 60 lines. Each swipe down moves one line back, and each
+  swipe up moves one line toward the newest.
 
 | Input | When not connected | When connecting or connected |
 |---|---|---|
@@ -50,16 +51,35 @@ the app's data never meets it.
 | Swipe up or down | Scrolls the log | Scrolls the log |
 | BACK, the bottom button | Ends the probe | Ends the probe |
 
-Each input is logged. Swipes count as input but add no log line, so swipe to keep the probe
-open without changing anything else. While live, the probe sends a request every 5 s.
+Each input is logged. Swipes count as input but add no log line, so swipe up to keep the probe
+open without changing anything else. While live, the probe sends a request every 5 s, and it
+sends nothing while the watch hasn't reported the previous write.
+
+## Launch states
+
+The probe opens in one of two states, depending on whether an earlier run saved a BMS:
+
+| Launch state | The log shows | The second line | What to do |
+|---|---|---|---|
+| No BMS saved: the first launch, or no earlier run found one | `scan on` | `scan: 0 adv` | It's already scanning. Don't tap: a tap stops the scan. |
+| A BMS saved by an earlier run | `saved ...: START connects with no scan, tap scans` | `idle` | It isn't scanning. Tap once to start a scan, or press START to connect with no scan. |
+
+Whenever a scan starts, check that the log shows `scan state 1, status 0` within 5 seconds, before
+you start watching for advertisements. If it shows another status, or nothing, write down what it
+shows.
 
 ## Run 1: discovery, replies, and a sleeping BMS
 
-This run answers questions 2, 3, 6, and 7.
+This run answers questions 2, 3, 6, 7, and 8. Steps 1, 8, 9, and 10 are its sleep part.
 
-1. For 2 minutes before you start, keep the BMS idle: no current, and no app connected to it. It
-   sleeps after 1 minute of that.
-1. Open **Power Pressure** on the watch. The log shows `probe start` and `scan on`.
+1. **Sleep part:** for 2 minutes before you start, keep the BMS idle: no current, and no app
+   connected to it. It sleeps after 1 minute of that. If you can't stop all current through the
+   BMS for 2 minutes, for example because the inverter draws at least 30 W or the BMS charges at a
+   trickle on mains, skip the sleep part and write down that you skipped it.
+1. Open **Power Pressure** on the watch. The log shows `probe start`.
+   - On the first launch, the second line reads `scan: 0 adv`. Don't tap. If it reads `idle`,
+     an earlier launch saved a BMS: tap once to start a scan.
+   - Check for `scan state 1, status 0`, as in [Launch states](#launch-states).
    - Write down the `profile FF00, status ...` line. Status `0` means success.
    - Write down every line that starts with `error`.
 1. Wait 15 seconds. Write down every line that starts with `adv`, for example
@@ -70,22 +90,30 @@ This run answers questions 2, 3, 6, and 7.
 1. Write down the `saved ... as probe-scan: START connects` line.
 1. Press START. Write down these lines as they appear:
    - `connect to ...`
-   - `connected ... ms after connect`. If it doesn't appear within 15 seconds, write that down,
-     press START to end the connection, and press START again once.
-   - `notifications on`, or a `CCCD write, status ...` line.
-   - `send #1, nothing heard yet`, then either `reply ... after send #1` or
-     `no reply in 2 s, send #2`. Write down every `send` and `reply` line up to the first reply.
+   - `connection state 1, same device yes` or `no`, then `connected ... ms after connect`. If they
+     don't appear within 15 seconds, write that down, press START to end the connection, and press
+     START again once.
+   - `CCCD callback, same device yes` or `no`, then `notifications on` or a
+     `CCCD write, status ...` line.
+   - `send #1, nothing heard yet`.
+   - `FF02 write done in ... ms, status ...`, or `write still pending ... ms`.
+   - `FF01 callback, same device yes` or `no`.
+   - Every `reply ... after send #n` and `no reply in ... ms, send #n` line, up to the first reply
+     or `no reply after 4 sends`.
    - The readings line, for example `26.08 V, -7.54 A, 37%`.
-   - `FF02 write callback, status ...`, or that no such line appeared.
+1. If the second line shows `write pending` for more than 10 seconds, write that down. The watch
+   isn't reporting the write, so the probe sends nothing more on this connection. Press START
+   twice to reconnect, and go on.
 1. Let it poll for 30 seconds. Write down the size list in each `reply` line, for example the
-   `20+14` in `reply 34 B in 20+14 B, 180 ms after send #1`.
-1. Tap the screen once. The log shows `polling paused: tap resumes`.
-1. Wait 2 minutes without tapping and without current through the BMS. Swipe up about every
-   20 seconds to keep the probe open.
-1. Tap the screen once. The log shows `polling on` and `send #1, BMS quiet ... s`. Write down every
-   `send` and `reply` line up to the first reply.
-1. Write down the input lines that the tap in the previous step produced: `input: select` and
-   `input: tap at ...`.
+   `20+14` in `reply 34 B in 20+14 B, 180 ms after send #1`, and every `partial` line.
+1. **Sleep part:** tap the screen once. The log shows `polling paused: tap resumes`.
+1. **Sleep part:** wait 2 minutes without tapping and without current through the BMS. Swipe up
+   about every 20 seconds to keep the probe open.
+1. **Sleep part:** tap the screen once. The log shows `polling on`, then `send #1, BMS quiet ... s`.
+   Write down every `send`, `FF02 write done`, `write still pending`, and `reply` line up to the
+   first reply.
+1. Tap the screen once more, and write down the input lines it produced: `input: select` and
+   `input: tap at ...`. The tap also pauses or resumes polling.
 1. Press START once. Write down the lines it produced, starting with `input: select` and
    `input: key 4 START`, then `released`.
 1. Optional: hold BACK for 2 seconds and write down the lines it produced, such as `input: menu`.
@@ -96,9 +124,13 @@ This run answers questions 2, 3, 6, and 7.
 This run answers question 5.
 
 1. Open the BMS app on the phone and connect it to the BMS.
-1. Open **Power Pressure** on the watch, and tap the screen once to start a scan. The log shows
-   `scan on`.
-1. Wait 30 seconds. Write down the status line, `scan: ... adv, last ... s ago`, and any `adv`
+1. Open **Power Pressure** on the watch.
+   - Run 1 saved the BMS, so the second line reads `idle`: tap once to start a scan. The log shows
+     `scan on`.
+   - If the second line already reads `scan: ...`, the probe is scanning. Don't tap, because a
+     tap would stop the scan.
+   - Check for `scan state 1, status 0`.
+1. Wait 30 seconds. Write down the second line, `scan: ... adv, last ... s ago`, and any `adv`
    lines.
 1. Close the phone app completely. Write down how many seconds pass before the advertisement count
    starts to grow, or that it was already growing.
@@ -106,14 +138,18 @@ This run answers question 5.
 
 ## Run 3: connecting to the saved BMS with no scan
 
-This run answers question 1.
+This run answers questions 1 and 8.
 
 1. Make sure the phone app is closed.
 1. Open **Power Pressure**. The log shows `saved ...: START connects with no scan, tap scans` and
-   no `scan on`. Don't tap the screen.
+   no `scan on`, and the second line reads `idle`. Don't tap the screen.
+1. Write down the `profile FF00, status ...` line and every line that starts with `error`. A
+   later launch can fail to register: the simulator's fifth launch logged
+   `error registerProfile: ProfileRegistrationException: Too Many Profiles`.
 1. Press START. Write down `connect to ..., saved earlier, no scan`, then the
-   `connected ... ms after connect` line and the first `reply` line. If neither appears within 30
-   seconds, write that down.
+   `connection state 1, same device ...`, `connected ... ms after connect`,
+   `CCCD callback, same device ...`, `FF01 callback, same device ...`, and first `reply` lines. If
+   no `connected` line appears within 30 seconds, write that down.
 1. Leave the probe connected for run 4.
 
 ## Run 4: the watch closing the app on its own
@@ -140,8 +176,9 @@ This run answers question 4.
 | 3. Do a tap and START reach the app as different events? | 1 | `input: tap at ...` for the tap and `input: key 4 START` for START: different lines mean yes |
 | 4. Does the Venu 3 send an open app back to the watch face, and after how long? | 4 | `last run: ... s, not closed by BACK, last input ... s before its end` |
 | 5. Does the BMS advertise while the phone app is connected to it? | 2 | `scan: ... adv, last ... s ago` and `adv` lines while the phone app is connected |
-| 6. Do replies arrive as notifications of 20 bytes or fewer? | 1 | `reply ... B in 20+14 B, ...`: yes when every number in the list is 20 or less |
-| 7. Does the first request after the BMS sleeps get an answer, or does it need a resend? | 1 | The `reply ... after send #n` that follows `send #1, nothing heard yet` and `send #1, BMS quiet ... s`: `#1` means no resend |
+| 6. Do replies arrive as notifications of 20 bytes or fewer? | 1 | `reply ... B in 20+14 B, ...` and `partial ... B in ...`: yes when every number in the lists is 20 or less |
+| 7. Does the first request after the BMS sleeps get an answer, or does it need a resend? | 1 | After `send #1, nothing heard yet` and after `send #1, BMS quiet ... s`, one of three outcomes: **the write failed**, shown by `FF02 write done in ... ms, status` with a status other than `0`, or an `error FF02 requestWrite` or `error write` line; **the write succeeded but the BMS never replied**, shown by `FF02 write done ..., status 0` and then `no reply after 4 sends`; or **the BMS replied after send #n**, shown by `reply ... after send #n`, where `#1` means no resend |
+| 8. Is the Device in the callbacks the same object as the one `pairDevice` returned? | 1, 3 | `connection state ..., same device yes/no`, `CCCD callback, same device yes/no`, and `FF01 callback, same device yes/no` |
 
 ## Other lines to copy
 
@@ -150,8 +187,12 @@ Write these down whenever they appear:
 - `error <call>: <message>`: a Bluetooth call failed.
 - `scan state ..., status ...`: the scan started or stopped. Status `0` means success.
 - `CCCD write, status ...`: turning on notifications failed.
+- `write still pending ... ms`: the watch hadn't reported a write 2 seconds after it was sent.
+- `FF02 write done in ... ms, status ...` after the fifth write of a connection: a write failed.
+- `FF02 write callback with no write pending, status ...`: the watch reported a write the probe
+  wasn't waiting for.
 - `disconnected after ... s`, and any `connected` line that follows it without START: the watch
   reconnected by itself.
-- `no frame from ... B` and `not a basic-information reply`: bytes arrived that weren't a whole
-  reply.
+- `partial ... B in ...`: notifications that never formed a whole reply.
+- `not a basic-information reply`: a whole frame arrived, but it wasn't the reply to the read.
 - `no reply after 4 sends`.

@@ -54,6 +54,14 @@ class Probe {
     private var attempt as Number = 0;
     private var requestMs as Number = 0;
     private var sendMs as Number = 0;
+    // From an FF02 write until its onCharacteristicWrite; nothing is sent meanwhile.
+    private var writePending as Boolean = false;
+    private var writeMs as Number = 0;
+    private var pendingLogged as Boolean = false;
+    // FF02 writes completed in this connection.
+    private var writesDone as Number = 0;
+    // Errors BleLink reported, so send() can tell a write that failed at once.
+    private var errors as Number = 0;
     private var heardMs as Number or Null;
     // Notification sizes since the last complete frame.
     private var sizes as Array<Number> = [] as Array<Number>;
@@ -127,8 +135,12 @@ class Probe {
         if (ready) {
             polling = !polling;
             awaiting = false;
+            if (!polling) {
+                dropPartial();
+            }
             log(polling ? "polling on" : "polling paused: tap resumes");
-            if (polling) {
+            // While a write is pending, tick() sends the request once it finishes.
+            if (polling && !writePending) {
                 request();
             }
         } else if (paired) {
@@ -185,7 +197,9 @@ class Probe {
     function status() as String {
         var now = System.getTimer();
         if (ready) {
-            return polling ? "live, polling" : "live, paused";
+            var pending = writePending && now - writeMs >= REPLY_MS
+                ? ", write pending " + (now - writeMs) / 1000 + " s" : "";
+            return (polling ? "live, polling" : "live, paused") + pending;
         }
         if (connectedMs != null) {
             return "connected";
@@ -206,15 +220,20 @@ class Probe {
             heartbeat();
         }
         var now = System.getTimer();
-        if (ready && awaiting && now - sendMs >= REPLY_MS) {
+        // A resend or a poll waits for the pending write's callback.
+        if (ready && writePending && !pendingLogged && now - writeMs >= REPLY_MS) {
+            pendingLogged = true;
+            log("write still pending " + (now - writeMs) + " ms");
+        }
+        if (ready && awaiting && !writePending && now - sendMs >= REPLY_MS) {
             if (attempt < SENDS) {
-                log("no reply in 2 s, send #" + (attempt + 1));
+                log("no reply in " + (now - sendMs) + " ms, send #" + (attempt + 1));
                 send(attempt + 1);
             } else {
                 awaiting = false;
                 log("no reply after " + SENDS + " sends");
             }
-        } else if (ready && polling && !awaiting && now - requestMs >= POLL_MS) {
+        } else if (ready && polling && !awaiting && !writePending && now - requestMs >= POLL_MS) {
             request();
         }
         WatchUi.requestUpdate();
@@ -239,6 +258,8 @@ class Probe {
     function onConnected() as Void {
         var now = System.getTimer();
         connectedMs = now;
+        writePending = false;
+        writesDone = 0;
         log("connected " + (now - connectMs) + " ms after connect");
         link.enableNotifications();
     }
@@ -271,6 +292,25 @@ class Probe {
         }
     }
 
+    // FF02's onCharacteristicWrite: logged for a connection's first 5 writes, then when one fails.
+    function onWriteDone(status as BluetoothLowEnergy.Status) as Void {
+        var now = System.getTimer();
+        if (!writePending) {
+            log("FF02 write callback with no write pending, status " + status);
+            return;
+        }
+        writePending = false;
+        writesDone++;
+        if (writesDone <= 5 || status != BluetoothLowEnergy.STATUS_SUCCESS) {
+            log("FF02 write done in " + (now - writeMs) + " ms, status " + status);
+        }
+    }
+
+    function error(call as String, message as String or Null) as Void {
+        errors++;
+        log("error " + call + ": " + message);
+    }
+
     function onDisconnected() as Void {
         var connected = connectedMs;
         log(connected == null ? "disconnected"
@@ -279,10 +319,12 @@ class Probe {
     }
 
     private function disconnected() as Void {
+        dropPartial();
         connectedMs = null;
         ready = false;
         polling = false;
         awaiting = false;
+        writePending = false;
     }
 
     private function setScan(on as Boolean) as Void {
@@ -298,22 +340,40 @@ class Probe {
 
     // Starts a request, whose first send reports how long the BMS has been quiet (question 7).
     private function request() as Void {
-        if (sizes.size() > 0) {
-            log("no frame from " + joined(sizes) + " B");
-            sizes = [] as Array<Number>;
-        }
-        buffer.reset();
+        dropPartial();
         var heard = heardMs;
         requestMs = System.getTimer();
         log("send #1, " + (heard == null ? "nothing heard yet" : "BMS quiet " + (requestMs - heard) / 1000 + " s"));
         send(1);
     }
 
+    // Callers send only while no write is pending.
     private function send(attempt as Number) as Void {
         self.attempt = attempt;
         awaiting = true;
         sendMs = System.getTimer();
+        writeMs = sendMs;
+        writePending = true;
+        pendingLogged = false;
+        var before = errors;
         link.write(Jbd.REQUEST_BASIC);
+        // The write threw or found no FF02, so no callback will come.
+        if (errors != before) {
+            writePending = false;
+        }
+    }
+
+    // Logs notification sizes that never formed a frame, then drops them (question 6).
+    private function dropPartial() as Void {
+        if (sizes.size() > 0) {
+            var total = 0;
+            for (var i = 0; i < sizes.size(); i++) {
+                total += sizes[i];
+            }
+            log("partial " + total + " B in " + joined(sizes));
+            sizes = [] as Array<Number>;
+        }
+        buffer.reset();
     }
 
     private function previousRun() as Void {
@@ -348,10 +408,24 @@ class Probe {
 class ProbeLink extends BleLink {
 
     private var probe as Probe;
+    // Whether this connection's first CCCD and FF01 callbacks were checked (question 8).
+    private var descriptorChecked as Boolean = false;
+    private var chunkChecked as Boolean = false;
 
     function initialize(probe as Probe) {
         self.probe = probe;
         BleLink.initialize();
+    }
+
+    // Question 8: whether the Device in a callback is the object pairDevice returned.
+    function onConnectedStateChanged(device as BluetoothLowEnergy.Device,
+            state as BluetoothLowEnergy.ConnectionState) as Void {
+        probe.log("connection state " + state + ", same device " + (owns(device) ? "yes" : "no"));
+        if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
+            descriptorChecked = false;
+            chunkChecked = false;
+        }
+        BleLink.onConnectedStateChanged(device, state);
     }
 
     function onProfileRegister(uuid as BluetoothLowEnergy.Uuid, status as BluetoothLowEnergy.Status) as Void {
@@ -366,16 +440,31 @@ class ProbeLink extends BleLink {
 
     function onDescriptorWrite(descriptor as BluetoothLowEnergy.Descriptor,
             status as BluetoothLowEnergy.Status) as Void {
+        if (!descriptorChecked) {
+            descriptorChecked = true;
+            var device = descriptor.getCharacteristic().getService().getDevice();
+            probe.log("CCCD callback, same device " + (owns(device) ? "yes" : "no"));
+        }
         if (status != BluetoothLowEnergy.STATUS_SUCCESS) {
             probe.log("CCCD write, status " + status);
         }
         BleLink.onDescriptorWrite(descriptor, status);
     }
 
-    // Whether a write without response calls back at all.
+    function onCharacteristicChanged(characteristic as BluetoothLowEnergy.Characteristic,
+            value as ByteArray) as Void {
+        if (!chunkChecked) {
+            chunkChecked = true;
+            var device = characteristic.getService().getDevice();
+            probe.log("FF01 callback, same device " + (owns(device) ? "yes" : "no"));
+        }
+        BleLink.onCharacteristicChanged(characteristic, value);
+    }
+
+    // Whether a write without response calls back at all, and how fast.
     function onCharacteristicWrite(characteristic as BluetoothLowEnergy.Characteristic,
             status as BluetoothLowEnergy.Status) as Void {
-        probe.once("FF02 write callback, status " + status);
+        probe.onWriteDone(status);
     }
 
     // Question 2: each distinct advertisement R13 keeps, and any it drops whose key hasAddress confirms,
@@ -394,6 +483,6 @@ class ProbeLink extends BleLink {
     }
 
     protected function failed(call as String, message as String or Null) as Void {
-        probe.log("error " + call + ": " + message);
+        probe.error(call, message);
     }
 }
