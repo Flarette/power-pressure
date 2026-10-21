@@ -72,6 +72,6 @@ simulator:
 
 screenshot:
 	@if [ -z "$(OUT)" ]; then echo "usage: make screenshot OUT=<file>" >&2; exit 1; fi
-	@id=$$(swift -e 'import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String: Any]]; for w in l where (w["kCGWindowOwnerName"] as? String ?? "") == "Connect IQ Device Simulator" && (w["kCGWindowLayer"] as? Int ?? 1) == 0 { print(w["kCGWindowNumber"]!); break }'); \
+	@id=$$(swift -e 'import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String: Any]]; for w in l where ["Connect IQ Device Simulator", "ConnectIQ"].contains(w["kCGWindowOwnerName"] as? String ?? "") && (w["kCGWindowName"] as? String ?? "").hasPrefix("CIQ Simulator") && (w["kCGWindowLayer"] as? Int ?? 1) == 0 { print(w["kCGWindowNumber"]!); break }'); \
 	if [ -z "$$id" ]; then echo "error: simulator window not found" >&2; exit 1; fi; \
 	screencapture -x -o -l "$$id" "$(OUT)"
