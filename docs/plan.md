@@ -120,6 +120,8 @@ review.
 | D23 | Tier precedence: a run-out is gray from the moment it happens, even within 60 min of the snapshot. Otherwise the tier is full color under 60 min and muted after, so a charging projection that reaches full within 60 min shows Full in full color until 60 min, then muted (R21). |
 | D24 | A run-out estimate keeps the last snapshot's SoC and state; its watts, time left, and rate per hour are null. `runOutAt` is set only for `RUN_OUT_EMPTY`. The projected SoC is the last snapshot's SoC plus the rate times the elapsed time over the nominal capacity, rounded and clamped to 0 to 100; time left and the empty and full times come from the remaining and nominal capacities. `Cycle.append` returns a new array and never changes its input. |
 | D25 | `Cycle.estimate` never divides by zero: a nominal capacity of 0 or less gives a null estimate, and a rate that is still 0 after D22, or one whose sign disagrees with the state (both only from a stored snapshot whose state disagrees with its current), projects flat with null watts, time left, and rate per hour, running out only with the cap. `Snapshot.fromArray` also rejects a nominal of 0 or less. |
+| D26 | Durations: under 24 h they're rounded to the nearest minute, with a floor of `1 min`, so a time under 30 s reads `1 min left`. From 24 h they're rounded to the nearest hour: 2 d 3 h 50 min reads `2 d 4 h left`. A rounding that reaches the next unit moves to it: 23 h 59 min 30 s reads `1 d left`. |
+| D27 | Format edge rules: the 24-hour clock pads the hour (`09:42`) and the 12-hour clock doesn't (`9:42 AM`). A rate rounds half away from zero to one decimal and keeps its sign, and a rate that rounds to zero reads `0.0%/h`. `ellipsize` returns `...` alone when nothing else fits, even if the dots are wider than the space; callers give a line at least that wide. Arithmetic on durations and clock times never overflows a 32-bit Number. |
 | D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and ignores GATT callbacks unless a device is paired and connected. Until probe question 8 is answered, every connection callback while a device is paired counts as that device's. Its protected hooks `report`, `keyOf`, `listsFf00`, `owns`, and `failed` exist for the probe's subclass. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
 
 ## Environment
@@ -956,3 +958,14 @@ can show.
 - **Coverage.** The tests gain D12's 599 s and 600 s boundary with a
   slope outside the dead band that differs from the mean current, and
   R25's display at SoC 98 and 99 while discharging.
+
+### 22 October 2026, WP5 review
+
+- **Duration rounding.** The agent rounded once to the minute and then
+  dropped the minutes from 24 h, and a time under 30 s read `0 min left`.
+  Codex accepted both. The orchestrator ruled otherwise (D26): from 24 h
+  the time rounds to the hour, and nothing that's left reads 0 minutes.
+- **Edge conventions** the agent settled without asking (D27): Codex
+  asked for them to be recorded, along with tests that tell them apart.
+- **Overflow.** `seconds + 30` and `utc + tzOffset` overflow near the
+  32-bit limit, so both are computed with quotients and remainders.
