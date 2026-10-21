@@ -221,10 +221,17 @@ each, and once more with the screen off:
 - **(c) Fresh, scan on:** hold BACK after a scan in this run found the BMS. The scan runs until
   the watch connects, and the log shows `connect to ..., found ... s ago, scan on`.
 
+Keep the BMS the only JBD battery in range. Paths (b) and (c) connect to the newest battery the
+scan found, and the log can't tell two `JBD-SP16S020-L8S` batteries apart.
+
 Keep the screen awake through each connect: swipe up every few seconds, and take no photos until
 `connected ... ms after connect` appears. For each attempt, write down the `connect to ...` line,
 the `connected ... ms after connect` line, and whether a pairing dialog appeared. After
 `notifications on`, press START to release; the log shows `released`.
+
+Give each attempt at most 60 seconds to show `connected`, and 10 seconds more to show
+`notifications on`. If a line doesn't appear in time, write down `none` for that attempt, press
+START to release, and go on to the next attempt.
 
 Do the (a) attempts first: once a scan in this run finds the BMS, START uses the fresh result.
 
