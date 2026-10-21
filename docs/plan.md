@@ -119,7 +119,7 @@ review.
 | D22 | When a cycle's slope is smaller than the dead band (50, which includes 0), or its sign disagrees with the last snapshot's state (a discharging cycle that rose within the tolerance, say), `Cycle.rate` falls back to the last snapshot's mean current, which `stateOf` keeps below -50 for Discharging and above +50 for Charging. |
 | D23 | Tier precedence: a run-out is gray from the moment it happens, even within 60 min of the snapshot. Otherwise the tier is full color under 60 min and muted after, so a charging projection that reaches full within 60 min shows Full in full color until 60 min, then muted (R21). |
 | D24 | A run-out estimate keeps the last snapshot's SoC and state; its watts, time left, and rate per hour are null. `runOutAt` is set only for `RUN_OUT_EMPTY`. The projected SoC is the last snapshot's SoC plus the rate times the elapsed time over the nominal capacity, rounded and clamped to 0 to 100; time left and the empty and full times come from the remaining and nominal capacities. `Cycle.append` returns a new array and never changes its input. |
-| D25 | `Cycle.estimate` never divides by zero: a nominal capacity of 0 or less gives a null estimate, and a rate that is still 0 after D22 (a stored snapshot whose state disagrees with its current) projects flat with null watts, time left, and rate per hour, running out only with the cap. `Snapshot.fromArray` also rejects a nominal of 0 or less. |
+| D25 | `Cycle.estimate` never divides by zero: a nominal capacity of 0 or less gives a null estimate, and a rate that is still 0 after D22, or one whose sign disagrees with the state (both only from a stored snapshot whose state disagrees with its current), projects flat with null watts, time left, and rate per hour, running out only with the cap. `Snapshot.fromArray` also rejects a nominal of 0 or less. |
 | D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and ignores GATT callbacks unless a device is paired and connected. Until probe question 8 is answered, every connection callback while a device is paired counts as that device's. Its protected hooks `report`, `keyOf`, `listsFf00`, `owns`, and `failed` exist for the probe's subclass. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
 
 ## Environment
@@ -945,3 +945,14 @@ can show.
   `fromArray` would miss the live path. D22 also now falls back when the
   slope is smaller than the dead band, because a nearly flat slope gave a
   time left that saturated at 2147483587 s.
+
+### 22 October 2026, WP4 review
+
+- **Opposite-sign stored current.** Codex and the agent found that a
+  stored Discharging snapshot with a positive current, or a Charging one
+  with a negative current, ran out or filled at once. Ruled: such a flow
+  projects flat, like a zero rate (D25). `fromArray` still accepts the
+  snapshot, and its stored state is left as it is.
+- **Coverage.** The tests gain D12's 599 s and 600 s boundary with a
+  slope outside the dead band that differs from the mean current, and
+  R25's display at SoC 98 and 99 while discharging.
