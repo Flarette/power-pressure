@@ -115,7 +115,8 @@ review.
 | D17 | The session and the link are created only in `getInitialView`. Code that the glance reaches never constructs them and never reads `scan-<key>`. |
 | D18 | A BMS whose advertisement has no name is saved as `BMS <n>`, numbered in the order found, until a scan reports a name. |
 | D19 | Build tags: the app's `getInitialView` is tagged `(:app)` and the probe's `(:probe)`, both also `(:typecheck(disableGlanceCheck))`. `monkey.jungle` excludes `mock;probe`, `mock.jungle` excludes `live;probe`, and `probe.jungle` adds `source-probe` and excludes `mock;app`. Every later rewrite of `getInitialView` keeps `(:app)`. |
-| D20 | R13's keep rule is the pure function `Links.keeps` in `source/Link.mc`, with a unit test. The probe adds no other pure helper, and its own classes in `source-probe/` have no unit tests, since `make test` doesn't compile that folder. |
+| D20 | R13's keep rule is the pure function `Links.keeps` in `source/Link.mc`, with a unit test. The probe adds no other free-standing pure helper (private methods of its classes are fine), and its own classes in `source-probe/` have no unit tests, since `make test` doesn't compile that folder. |
+| D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and ignores GATT callbacks unless a device is paired and connected. Until probe question 8 is answered, every connection callback while a device is paired counts as that device's. Its protected hooks `report`, `keyOf`, `listsFf00`, `owns`, and `failed` exist for the probe's subclass. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
 
 ## Environment
 
@@ -170,6 +171,8 @@ Before every commit, in order:
   needs `(:glance)`.
 - A blank simulator window, or a test run that never returns, means the
   simulator is stuck: run `pkill -x simulator` and run the command again.
+- The simulator window's owner name varies between launches, `Connect IQ
+  Device Simulator` or `ConnectIQ`; `make screenshot` accepts both.
 - The simulator keeps settings and Storage under the first `.prg` name it
   ran for the app ID, so all builds share them. `make sim SCENARIO=<n>`
   deletes them. Never delete `MEDIA/*.PRG` while the simulator runs.
@@ -247,6 +250,13 @@ typedef LinkListener as interface {
     function onChunk(bytes as ByteArray) as Void;
     function onDisconnected() as Void;
 };
+
+// WP3, source/BleLink.mc (:live): implements Link and extends BleDelegate; see D21.
+class BleLink {
+    function initialize();  // registers the FF00 profile
+    protected function owns(device as BluetoothLowEnergy.Device) as Boolean;
+    // also protected: report, keyOf, listsFf00, failed(call, message)
+}
 
 // WP4, source/Cycle.mc, all (:glance)
 enum State { STATE_DISCHARGING, STATE_CHARGING, STATE_FULL, STATE_DISCONNECTED }
@@ -660,6 +670,9 @@ The probe answers these questions:
 6. Do replies arrive as notifications of 20 bytes or fewer?
 7. Does the first request after the BMS has slept for over a minute get an
    answer, or does it need a resend?
+8. Is the `Device` in the connection and GATT callbacks the same object as
+   the one `pairDevice` returned? And does a write without response call
+   back at all?
 
 **Acceptance:** every gate passes, including `make probe`. The probe starts
 in the simulator without crashing, though the simulator may show no BLE.
@@ -862,3 +875,34 @@ can show.
   test, and the probe adds no other pure helper. The alternative, adding
   `source-probe` to `mock.jungle`, would put probe code in the mock build.
   Added as D20 and to the building blocks and the WP3 entry.
+
+### 22 October 2026, WP3 review
+
+- **Callbacks from a released device.** Codex found that a late callback
+  from a released device could reach the next connection. Nobody knows
+  whether a callback's `Device` equals the one `pairDevice` returned, so a
+  strict check could stop the app connecting at all. Ruled: the lenient
+  policy in D21, the `owns` hook, and probe question 8. WP8 sets the
+  strict policy from the answer.
+- **Probe writes** wait for `onCharacteristicWrite`. A write with no
+  callback after 5 s counts as finished and is logged once per
+  connection, because the SDK doesn't say whether writes without response
+  call back. Question 8 now asks that too.
+- **Accepted after the fact:** `BleLink`'s protected hooks, unpairing
+  before a new pair, scan results only while wanted, and `SilentListener`
+  (D21). D20 now says that private methods of the probe's classes are
+  fine.
+- **Probe evidence.** A re-review found that after a timeout, a late
+  write callback could complete the wrong write. From a connection's first
+  timeout on, callbacks are logged as unattributed and never clear the
+  pending write. Completion lines restart when polling resumes, and a
+  comparison with nothing paired reads `same device: no pair`. WP3 ended
+  at 9.50 from Codex, after `199ee58`, `3c39611`, and `d2c09e2`.
+- **Screenshots.** The simulator window's owner name varies between
+  launches, so `make screenshot` now accepts both names. This is a Known
+  quirk.
+- **Interruptions.** A machine restart at 21:08 on 21 October wiped the
+  orchestrator's notes in `/tmp`; they now live in
+  `~/.cache/power-pressure-orch/`. A shutdown on 22 October stopped the
+  WP3 agent with its timeout change written but not committed; the
+  orchestrator ran the gates and committed it as `3c39611`.
