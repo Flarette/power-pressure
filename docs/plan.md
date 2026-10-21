@@ -114,6 +114,8 @@ review.
 | D16 | While live, the state shown is the session snapshot's state: `Cycle.stateOf` of the session's mean current and the latest SoC. |
 | D17 | The session and the link are created only in `getInitialView`. Code that the glance reaches never constructs them and never reads `scan-<key>`. |
 | D18 | A BMS whose advertisement has no name is saved as `BMS <n>`, numbered in the order found, until a scan reports a name. |
+| D19 | Build tags: the app's `getInitialView` is tagged `(:app)` and the probe's `(:probe)`, both also `(:typecheck(disableGlanceCheck))`. `monkey.jungle` excludes `mock;probe`, `mock.jungle` excludes `live;probe`, and `probe.jungle` adds `source-probe` and excludes `mock;app`. Every later rewrite of `getInitialView` keeps `(:app)`. |
+| D20 | R13's keep rule is the pure function `Links.keeps` in `source/Link.mc`, with a unit test. The probe adds no other pure helper, and its own classes in `source-probe/` have no unit tests, since `make test` doesn't compile that folder. |
 
 ## Environment
 
@@ -233,6 +235,10 @@ typedef Link as interface {
     function write(bytes as ByteArray) as Void;  // to FF02, without response
     function release() as Void;                  // stop scanning, unpairDevice
 };
+module Links {
+    // R13: a name that starts with "JBD-", or service FF00 among the advertised ones.
+    function keeps(name as String or Null, listsFf00 as Boolean) as Boolean;
+}
 typedef LinkListener as interface {
     // key is the rebuilt, confirmed address, or null.
     function onFound(key as String or Null, name as String or Null, handle as Handle) as Void;
@@ -613,7 +619,9 @@ and `source-mock/JbdTest.mc`.
 **Scope:** `source/Link.mc` (the typedefs), `source/BleLink.mc` `(:live)`,
 `source-probe/` (a probe view and its delegate), `probe.jungle`, the
 `probe` Makefile target, the probe's view factory in `App.mc`, the
-`probe` exclusion in `monkey.jungle` and `mock.jungle`, and
+`probe` exclusion in `monkey.jungle` and `mock.jungle` and the `(:app)`
+tag on the app's `getInitialView` (D19), `Links.keeps` and its test in
+`source-mock/` (D20), and
 `docs/probe.md`, the owner's checklist. This WP may write `docs/probe.md`.
 
 **After:**
@@ -658,8 +666,9 @@ in the simulator without crashing, though the simulator may show no BLE.
 The owner's watch run is a separate step; the orchestrator records its
 answers as errata before WP8 starts.
 
-**Tests:** none for `BleLink`, which needs a watch. Any pure helper the
-probe adds gets a unit test.
+**Tests:** none for `BleLink`, which needs a watch, or for the probe's
+classes (D20). `Links.keeps` gets a unit test: a `JBD-` name, FF00 with
+no name, both, neither, and a name that only contains `JBD-`.
 
 ### WP4: Snapshots, cycles, and estimates
 
@@ -838,3 +847,18 @@ can show.
   and the constants `START`, `END`, `BASIC`, `OVERHEAD`, and
   `MIN_BASIC_PAYLOAD`, because Monkey C modules can't hold private
   functions. `FrameBuffer.MAX_FRAME` is 64.
+
+### 21 October 2026, WP3 questions
+
+- **Q1, build tags.** The probe build needs `(:live)` code for `BleLink`,
+  and `getInitialView` exists in the live and mock builds, so neither tag
+  can drop the app's factory there. Ruled: tag the app's `getInitialView`
+  `(:app)` and the probe's `(:probe)`, with the jungle exclusions in D19.
+  The alternative, an untagged `getInitialView` calling tagged factory
+  functions, needs the same new tag plus an indirection. The agent showed
+  that the four builds compile this way. Added as D19.
+- **Q2, probe tests.** `make test` doesn't compile `source-probe/`.
+  Ruled: R13's keep rule becomes `Links.keeps` in `source/Link.mc` with a
+  test, and the probe adds no other pure helper. The alternative, adding
+  `source-probe` to `mock.jungle`, would put probe code in the mock build.
+  Added as D20 and to the building blocks and the WP3 entry.
