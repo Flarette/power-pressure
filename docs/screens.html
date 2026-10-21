@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power Pressure screens (settled)</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #141416;
+    --text: #e8e8ea;
+    --muted: #9a9aa0;
+    --rule: #2b2b2f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 1160px; margin: 0 auto; padding: 32px 20px 72px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 48px 0 4px; }
+  p { color: var(--muted); margin: 0; max-width: 72ch; }
+  a { color: inherit; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+    gap: 36px 28px;
+    margin-top: 24px;
+  }
+  figure { margin: 0; }
+  .watch {
+    display: block;
+    width: 100%;
+    max-width: 280px;
+    margin: 12px auto 0;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #000;
+    box-shadow: 0 0 0 9px #26262a, 0 0 0 11px #3a3a3f;
+  }
+  .glance {
+    display: block;
+    width: 100%;
+    max-width: 303px;
+    margin: 0 auto;
+    aspect-ratio: 303 / 164;
+    background: #000;
+    border-radius: 12px;
+    outline: 1px solid var(--rule);
+  }
+  figcaption { margin-top: 22px; font-size: 14px; color: var(--muted); }
+  figcaption b { display: block; color: var(--text); font-size: 15px; margin-bottom: 2px; }
+  table { border-collapse: collapse; margin-top: 16px; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; }
+  .chip { display: inline-block; width: 44px; height: 12px; border-radius: 6px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Power Pressure screens (settled)</h1>
+  <p>Venu 3, 454 × 454 px, drawn at reduced size. The numbers follow the worked example in
+    <a href="design.md">design.md</a>, starting from the JBD app's 37%, 197 W, and 6 h 7 min.</p>
+
+  <h2>Palette</h2>
+  <p>The ring shows the SoC zone. The center line shows the direction. Age since the last snapshot mutes both.</p>
+  <table id="palette"></table>
+
+  <h2>App view</h2>
+  <p>Opening the app draws the stored estimate at once, then reconnects to the saved BMS for up to 15 s.</p>
+  <div class="grid" id="screens"></div>
+
+  <h2>Glance</h2>
+  <p>The glance reads stored data only and never connects. 303 × 164 px.</p>
+  <div class="grid" id="glances"></div>
+</main>
+
+<script>
+  // [full, muted] for each color.
+  const ZONE = { ok: ["#34c759", "#2c6a45"], low: ["#ff9f0a", "#8a5a1c"], crit: ["#ff453a", "#8c302b"] };
+  const DIR = { chg: ["#40c8ff", "#3b7d99"], dis: ["#bf9bff", "#7d6ca3"], disc: ["#9aa7b4", "#66707a"] };
+  DIR.full = DIR.chg;
+  const hasTriangle = (x) => (x.dir === "dis" || x.dir === "chg") && x.tier !== 2;
+  const TEXT = ["#ffffff", "#a4a4aa"];
+  const GRAY = { ring: "#4a4a50", text: "#6e6e74" };
+  const LIVE = "#34c759", LABEL = "#9a9aa0";
+  const FONT = 'font-family="system-ui, -apple-system, Roboto, sans-serif"';
+
+  const zoneOf = soc => soc > 40 ? "ok" : soc >= 15 ? "low" : "crit";
+  // Freshness tier: 0 = full colors, 1 = muted, 2 = gray.
+  const colors = (s) => {
+    if (s.tier === 2) return { ring: GRAY.ring, dir: GRAY.text, num: GRAY.text, line2: GRAY.text };
+    const i = s.tier || 0;
+    return { ring: ZONE[zoneOf(s.soc)][i], dir: DIR[s.dir][i], num: TEXT[i], line2: TEXT[i] };
+  };
+
+  document.getElementById("palette").innerHTML = `
+    <tr><th></th><th>Under 60 min</th><th>60 min to 6 h</th><th>Over 6 h</th></tr>
+    ${[["Ring, above 40%", ZONE.ok], ["Ring, 15% to 40%", ZONE.low], ["Ring, below 15%", ZONE.crit],
+       ["Words Charging and Full", DIR.chg], ["Word Discharging", DIR.dis], ["Word Disconnected", DIR.disc], ["Numbers and watts", TEXT]]
+      .map(([label, [full, muted]]) => `<tr><td>${label}</td>
+        <td><span class="chip" style="background:${full}"></span></td>
+        <td><span class="chip" style="background:${muted}"></span></td>
+        <td><span class="chip" style="background:${label.startsWith("Ring") ? GRAY.ring : GRAY.text}"></span></td></tr>`).join("")}`;
+
+  const R = 205, C = 2 * Math.PI * R, ARC = C * 0.75;
+
+  function ring(soc, color) {
+    const fill = soc == null ? 0 : ARC * soc / 100;
+    return `
+      <circle cx="227" cy="227" r="${R}" fill="none" stroke="#242428" stroke-width="16"
+        stroke-linecap="round" stroke-dasharray="${ARC} ${C}" transform="rotate(135 227 227)"/>
+      ${fill ? `<circle cx="227" cy="227" r="${R}" fill="none" stroke="${color}" stroke-width="16"
+        stroke-linecap="round" stroke-dasharray="${fill} ${C}" transform="rotate(135 227 227)"/>` : ""}`;
+  }
+
+  function triangle(dir, x, y, color, size = 14) {
+    if (dir === "dis") return `<polygon points="${x},${y - size * 0.45} ${x + size},${y - size * 0.45} ${x + size / 2},${y + size * 0.5}" fill="${color}"/>`;
+    if (dir === "chg") return `<polygon points="${x},${y + size * 0.5} ${x + size},${y + size * 0.5} ${x + size / 2},${y - size * 0.45}" fill="${color}"/>`;
+    return "";
+  }
+
+  function text(x, y, size, color, body, extra = "") {
+    return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" text-anchor="middle" ${FONT} ${extra}>${body}</text>`;
+  }
+
+  function pageDots(count, index) {
+    if (!count) return "";
+    const top = 227 - (count - 1) * 11;
+    return Array.from({ length: count }, (_, i) =>
+      `<circle cx="46" cy="${top + i * 22}" r="${i === index ? 6 : 4}" fill="${i === index ? "#ffffff" : "#55555b"}"/>`).join("");
+  }
+
+  function screen(s) {
+    const c = s.soc == null ? null : colors(s);
+    let top = "";
+    const ageY = s.name ? 110 : 97;
+    if (s.name) top += text(227, 76, 21, LABEL, s.name, 'font-weight="600"');
+    if (s.live) {
+      top += `<circle cx="196" cy="${ageY - 9}" r="7" fill="${LIVE}"/>` + text(236, ageY, 26, "#ffffff", "Live");
+    } else if (s.top) {
+      top += text(227, ageY, 24, LABEL, s.top);
+    }
+    let center = "";
+    if (s.soc == null) {
+      center = text(227, 240, 40, LABEL, "No BMS yet", 'font-weight="500"');
+    } else {
+      center = text(227, 240, 124, c.num, `${s.soc}<tspan font-size="58" dx="4">%</tspan>`,
+        'font-weight="600" style="font-variant-numeric: tabular-nums"');
+    }
+    // Only the direction word is colored; the watts share the numbers' color.
+    // A state with no watts, such as Full, is one larger centered word.
+    const line1 = !s.line1 ? ""
+      : s.line1.length === 1
+        ? text(227, 318, 44, c.dir, s.line1[0], 'font-weight="500" class="l1"')
+        : text(240, 294, 28, c.num,
+            `<tspan fill="${c.dir}">${s.line1[0]}</tspan><tspan fill="${LABEL}">${s.line1[2] || " · "}</tspan>${s.line1[1]}`,
+            'font-weight="500" class="l1"');
+    const tri = s.line1 && hasTriangle(s)
+      ? `<g class="tri">${triangle(s.dir, 0, 285, c.dir)}</g>` : "";
+    const line2 = s.line2 ? text(227, 342, 30, c.line2, s.line2) : "";
+    const foot = (s.foot || []).map((f, i) =>
+      text(227, 392 + i * 28, i === 0 ? 23 : 21,
+        s.alert ? (i === 0 ? ZONE.crit[0] : LABEL) : i === 1 ? "#d8d8dc" : LABEL, f,
+        i === 1 || s.alert ? 'font-weight="600"' : "")).join("");
+    return `<svg class="watch" viewBox="0 0 454 454" role="img" aria-label="${s.title}">
+      ${ring(s.soc, c && c.ring)}${pageDots(s.pages, s.page)}${top}${center}${tri}${line1}${line2}${foot}</svg>`;
+  }
+
+  function glance(g) {
+    const t = (x, y, size, fill, body, extra = "") =>
+      `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" ${FONT} ${extra}>${body}</text>`;
+    let body = g.name ? t(8, 34, 22, "#ffffff", g.name, 'font-weight="600"') : "";
+    if (g.soc == null) {
+      body += t(8, 96, 26, LABEL, "No BMS yet");
+    } else {
+      const c = colors(g), w = 196, fill = w * g.soc / 100;
+      body += `<rect x="8" y="58" width="${w}" height="12" rx="6" fill="#242428"/>`;
+      body += `<rect x="8" y="58" width="${fill}" height="12" rx="6" fill="${c.ring}"/>`;
+      body += t(218, 72, 32, c.num, `${g.soc}%`, 'font-weight="600"');
+      const showTri = hasTriangle(g);
+      if (showTri) body += triangle(g.dir, 8, 109, c.dir, 13);
+      body += t(showTri ? 28 : 8, 116, 23, c.num, g.line1);
+      if (g.rate) body += t(218, 102, 19, LABEL, g.rate);
+      body += t(8, 150, 21, LABEL, g.age);
+    }
+    return `<svg class="glance" viewBox="0 0 303 164" role="img" aria-label="${g.title}">${body}</svg>`;
+  }
+
+  const screens = [
+    { title: "First run", soc: null, foot: ["Scanning..."],
+      note: "Nothing saved yet. The app scans for 10 s and saves each JBD BMS it hears." },
+    { title: "Live, discharging", dir: "dis", soc: 37, live: true,
+      line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
+      note: "Step 1. 37% is in the orange zone. Polls every 5 s." },
+    { title: "Live, charging", dir: "chg", soc: 60, live: true,
+      line1: ["Charging", "548 W"], line2: "Full in 2 h 30 min", foot: ["27.40 V · 20.00 A"],
+      note: "Step 8. A straight-line time to full, so it ignores the slower end of a charge." },
+    { title: "Live, full", dir: "full", soc: 100, live: true,
+      line1: ["Full"], line2: "", foot: ["28.40 V · 0.14 A"],
+      note: "Mains on, battery topped up: the usual state. From 99% and not discharging." },
+    { title: "Live, disconnected", dir: "disc", soc: 64, live: true,
+      line1: ["Disconnected"], line2: "", foot: ["26.40 V · 0.00 A"],
+      note: "Below 99% with no current: nothing is connected, since the inverter alone draws 1.2 A." },
+    { title: "Live, low", dir: "dis", soc: 12, live: true,
+      line1: ["Discharging", "225 W"], line2: "1 h 42 min left", foot: ["25.60 V · 8.80 A"],
+      note: "Below 15% the ring turns red." },
+    { title: "Recent, BMS not found", dir: "dis", soc: 35, top: "Updated 20 min ago",
+      line1: ["Discharging", "197 W"], line2: "5 h 47 min left", foot: ["BMS not found", "Tap to reconnect"],
+      note: "Step 2. Projected, but under 60 min old, so full colors." },
+    { title: "Stale, connecting", dir: "dis", soc: 25, tier: 1, top: "Updated 2 h ago",
+      line1: ["Discharging", "197 W"], line2: "4 h 7 min left", foot: ["Connecting..."],
+      note: "Step 3. Over 60 min old: muted colors while the watch reconnects." },
+    { title: "Connection lost", dir: "dis", soc: 37, top: "Updated just now",
+      line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["Connection lost", "Tap to reconnect"],
+      note: "The session's snapshot is saved; the estimate carries on from it." },
+    { title: "Full, projected", dir: "full", soc: 100, tier: 1, top: "Updated 8 h ago",
+      line1: ["Full"], line2: "", foot: ["BMS not found", "Tap to reconnect"],
+      note: "Step 9. Charging at 12:00 projected full at 14:30; it holds as Full, muted, until 12 h." },
+    { title: "Projection ran out", dir: "dis", soc: 12, tier: 2, top: "Last seen 3 h ago",
+      line1: ["Discharging", "20:00", " at "], line2: "Projected empty at 21:42", foot: ["BMS not found", "Tap to reconnect"],
+      note: "12% at 8.8 A runs out at 21:42. From then on: the last known values, in gray, and when it ran out." },
+    { title: "Live, protection active", dir: "disc", soc: 2, live: true, alert: true,
+      line1: ["Disconnected"], line2: "", foot: ["Cell undervoltage", "Discharge off"],
+      note: "While live, a protection state or a switched-off output replaces voltage and current, in red." },
+    { title: "Two BMSes", dir: "dis", soc: 37, live: true, name: "JBD-SP16S020-L8S", pages: 2, page: 0,
+      line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
+      note: "With more than one saved, the name sits on top and dots show the page. Swipe to switch." },
+  ];
+
+  const glances = [
+    { title: "Recent", name: "JBD-SP16S020-L8S", dir: "dis", soc: 35, rate: "-6.0%/h",
+      line1: "5 h 47 min left", age: "Updated 20 min ago",
+      note: "Step 2. The BMS you last viewed, projected to the moment the glance appears. 7.54 A of 125 Ah is 6.0% an hour." },
+    { title: "Stale", name: "JBD-SP16S020-L8S", dir: "dis", soc: 21, tier: 1, rate: "-2.0%/h",
+      line1: "10 h 20 min left", age: "Updated 4 h ago",
+      note: "Step 5. Muted after 60 min." },
+    { title: "Charging", name: "JBD-SP16S020-L8S", dir: "chg", soc: 65, rate: "+16.0%/h",
+      line1: "Full in 2 h 10 min", age: "Updated 20 min ago",
+      note: "20 min after step 8: 60% plus 16% an hour." },
+    { title: "Full", name: "JBD-SP16S020-L8S", dir: "full", soc: 100, tier: 1,
+      line1: "Full", age: "Updated 8 h ago",
+      note: "Holds until 12 h after the snapshot. No rate." },
+    { title: "Projection ran out", name: "JBD-SP16S020-L8S", dir: "dis", soc: 12, tier: 2,
+      line1: "Projected empty at 21:42", age: "Last seen 3 h ago",
+      note: "Gray, with the last known SoC. No rate." },
+    { title: "No BMS", soc: null, note: "Before the app's first scan." },
+  ];
+
+  const figure = (svg, s) => `<figure>${svg}<figcaption><b>${s.title}</b>${s.note}</figcaption></figure>`;
+  document.getElementById("screens").innerHTML = screens.map(s => figure(screen(s), s)).join("");
+  document.getElementById("glances").innerHTML = glances.map(g => figure(glance(g), g)).join("");
+
+  // Place each direction triangle just left of its measured line.
+  for (const svg of document.querySelectorAll("#screens svg")) {
+    const line = svg.querySelector(".l1"), tri = svg.querySelector(".tri");
+    if (line && tri) tri.setAttribute("transform", `translate(${line.getBBox().x - 22} 0)`);
+  }
+</script>
+</body>
+</html>
