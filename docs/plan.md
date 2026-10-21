@@ -197,8 +197,14 @@ module Jbd {
     function decodeBasic(frame as ByteArray) as Reading or Null;
     // "A4:C1:37:AA:BB:CC" from company ID 0xBBCC and data [0xAA, 0x37, 0xC1, 0xA4]b.
     function addressFrom(companyId as Number, data as ByteArray) as String or Null;
+    // Also public, as Monkey C modules can't hold private functions:
+    function isFrame(frame as ByteArray) as Boolean;  // DD, whole payload, 77, checksum
+    function uint16(bytes as ByteArray, at as Number) as Number;  // big-endian
+    // constants START 0xDD, END 0x77, BASIC 0x03, OVERHEAD 7, MIN_BASIC_PAYLOAD 23
 }
 class FrameBuffer {
+    static const MAX_FRAME = 64;
+    function initialize();
     // A complete, checked frame, or null while incomplete or invalid.
     function add(chunk as ByteArray) as ByteArray or Null;
     function reset() as Void;
@@ -212,6 +218,9 @@ class Reading {
     var protection as Number;  // bits 0 to 12 of the protection field
     var chargeOn as Boolean;
     var dischargeOn as Boolean;
+    function initialize(voltage as Number, current as Number, remaining as Number,
+            nominal as Number, soc as Number, protection as Number, chargeOn as Boolean,
+            dischargeOn as Boolean);
 }
 
 // WP3, source/Link.mc
@@ -572,8 +581,8 @@ and `source-mock/JbdTest.mc`.
 - `decodeBasic` returns null for a status other than 0, a bad checksum, a
   missing `77`, or a payload shorter than 23 bytes. It reads the length byte
   and ignores payload bytes after the temperatures.
-- `FrameBuffer.add` resets on a chunk that starts with `DD` followed by a
-  zero status byte, completes at `4 + length + 3` bytes, and drops a frame
+- `FrameBuffer.add` resets on a chunk whose byte 0 is `DD` and whose byte
+  2, the status, is 0 (byte 1 is the command), completes at `4 + length + 3` bytes, and drops a frame
   whose length byte would make it longer than 64 bytes.
 - `addressFrom` returns null unless the data has exactly 4 bytes.
 - The payload layout, big-endian: 0 voltage, 2 current (signed), 4
@@ -817,4 +826,15 @@ can show.
 
 ## Errata
 
-None yet.
+### 21 October 2026, WP2 review
+
+- **FrameBuffer reset rule, clarified.** "A chunk that starts with `DD`
+  followed by a zero status byte" means byte 0 is `DD` and byte 2, the
+  status, is 0; byte 1 is the command, `03`. The WP2 entry now says so.
+- **Building blocks gain WP2's constructors.** `Reading` has
+  `initialize(voltage, current, remaining, nominal, soc, protection,
+  chargeOn, dischargeOn)`, in field order; `FrameBuffer` has a no-argument
+  `initialize()`. `Jbd` also exposes `isFrame(frame)`, `uint16(bytes, at)`,
+  and the constants `START`, `END`, `BASIC`, `OVERHEAD`, and
+  `MIN_BASIC_PAYLOAD`, because Monkey C modules can't hold private
+  functions. `FrameBuffer.MAX_FRAME` is 64.
