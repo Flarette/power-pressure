@@ -2,6 +2,7 @@ import Toybox.Application;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Test;
+import Toybox.WatchUi;
 
 // The views and delegates driven as the system drives them, on a session over FakeLink (SessionRun).
 (:test)
@@ -56,4 +57,70 @@ function batteryDelegateSwipesSwitchPagesEitherWay(logger as Logger) as Boolean 
     ok = CycleCases.equal(logger, view.details(), true) && ok;
     delegate.onPreviousPage();
     return CycleCases.equal(logger, view.details(), false) && ok;
+}
+
+// Records the app's view changes as short strings, as FakeLink records calls.
+(:test)
+class FakeNavigator {
+    private var calls as Array<String> = [] as Array<String>;
+
+    function initialize() {
+    }
+
+    function push(view as Views, delegate as InputDelegates) as Void {
+        calls.add("push");
+    }
+
+    function pop() as Void {
+        calls.add("pop");
+    }
+
+    function switchTo(view as Views, delegate as InputDelegates) as Void {
+        calls.add("switch");
+    }
+
+    // The calls since the last take, joined by ", ".
+    function take() as String {
+        var text = "";
+        for (var i = 0; i < calls.size(); i++) {
+            text += (i > 0 ? ", " : "") + calls[i];
+        }
+        calls = [] as Array<String>;
+        return text;
+    }
+}
+
+// R28 and D43: leaving the screen and coming back drops the session's rows, so a tap on the rows drawn before, or a
+// choice of one, is ignored and the list stays until a draw shows the rows found again. The first launch opens on the
+// list.
+(:test)
+function appIgnoresATapOnRowsDrawnBeforeLeavingTheScreen(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    var app = new PowerPressureApp();
+    try {
+        var link = new FakeLink();
+        var navigator = new FakeNavigator();
+        var views = app.start(link, new BmsStore(), new SessionClock(), navigator);
+        link.events().onRegistered(true);
+        var list = views[0] as BmsListView;
+        var delegate = views[1] as BmsListDelegate;
+        var dc = ViewCases.dc();
+        link.events().onFound("JBD-A", -50, "hA");
+        list.onUpdate(dc);
+        app.onInactive(null);
+        app.onActive(null);
+        link.take();
+        var ok = CycleCases.equal(logger, delegate.tap(227, 150), false);
+        app.choose(0);
+        ok = CycleCases.equal(logger, navigator.take(), "") && ok;
+        ok = CycleCases.equal(logger, link.take(), "") && ok;
+        link.events().onFound("JBD-A", -50, "hA");
+        list.onUpdate(dc);
+        ok = CycleCases.equal(logger, delegate.tap(227, 150), true) && ok;
+        ok = CycleCases.equal(logger, navigator.take(), "switch") && ok;
+        return CycleCases.equal(logger, link.take(), "connect hA") && ok;
+    } finally {
+        app.onStop(null);
+        box.restore();
+    }
 }

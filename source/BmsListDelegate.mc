@@ -23,13 +23,17 @@ class BmsListDelegate extends WatchUi.BehaviorDelegate {
             return false;
         }
         app.rescan();
-        view.rescan();
         return true;
     }
 
     function onTap(clickEvent as ClickEvent) as Boolean {
         var at = clickEvent.getCoordinates();
-        var row = view.rowAt(at[0], at[1]);
+        return tap(at[0], at[1]);
+    }
+
+    // A tap at x, y, apart from its ClickEvent for tests: true when it chose a row.
+    function tap(x as Number, y as Number) as Boolean {
+        var row = view.rowAt(x, y);
         if (row == null) {
             return false;
         }

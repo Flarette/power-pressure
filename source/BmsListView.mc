@@ -53,6 +53,11 @@ class BmsListView extends WatchUi.View {
         return slot != null && drawnFirst + slot < drawnCount ? drawnFirst + slot : null;
     }
 
+    // Whether row is one of the rows the last draw had, which the session lists until they're dropped.
+    function holds(row as Number) as Boolean {
+        return row >= 0 && row < drawnCount;
+    }
+
     function scroll(delta as Number) as Void {
         var next = Layout.scrolled(first, delta, drawnCount);
         if (next != first) {
@@ -61,8 +66,9 @@ class BmsListView extends WatchUi.View {
         }
     }
 
-    // START: the rows start again from the top. The session has dropped the drawn rows, so none can be tapped.
-    function rescan() as Void {
+    // The session dropped its rows, by START or by the app leaving the screen: the rows start again from the top, and
+    // none can be tapped until the next draw.
+    function dropRows() as Void {
         first = 0;
         drawnCount = 0;
         WatchUi.requestUpdate();
