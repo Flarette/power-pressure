@@ -1161,6 +1161,9 @@ replay hands a listener the found BMS and the frames in order.
 
 ### WP10: App views, input, and lifecycle
 
+**Done** at `c32aefb`, with fixes `e87b07b` and `3248ddf`; the owner's watch
+test is pending.
+
 **Scope:** `source/BatteryView.mc`, `source/BmsListView.mc`,
 `source/BatteryDelegate.mc`, the list's delegate, and the app's timer,
 session wiring, and lifecycle in `App.mc`.
