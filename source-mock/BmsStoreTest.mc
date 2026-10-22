@@ -9,10 +9,10 @@ module StoreCases {
     // The owner's BMS (R12).
     const NAME = "JBD-SP16S020-L8S";
 
-    // Every BMS key a test here can create: the counter keys "1" to "9".
+    // Every BMS key a test here can create: the counter keys "1" to "10".
     function keys() as Array<String> {
         var keys = [] as Array<String>;
-        for (var n = 1; n <= 9; n++) {
+        for (var n = 1; n <= 10; n++) {
             keys.add(n.toString());
         }
         return keys;
@@ -35,6 +35,17 @@ module StoreCases {
             ok = CycleCases.equal(logger, store.choose("JBD-" + n, "h" + n), n.toString()) && ok;
         }
         return ok;
+    }
+
+    // Writes bmses directly, with keys from to to in that order, as "JBD-<n>" with handle "h<n>", so a test can
+    // set an order or a last that choose and setCurrent wouldn't leave.
+    function seed(from as Number, to as Number) as Void {
+        var pairs = [] as Array<Storage.ValueType>;
+        for (var n = from; n <= to; n++) {
+            pairs.add([n.toString(), "JBD-" + n] as Array<Storage.ValueType>);
+            Storage.setValue("scan-" + n, "h" + n);
+        }
+        Storage.setValue("bmses", pairs);
     }
 
     // "1=JBD-1; ...; 8=JBD-8", as fill leaves them.
@@ -188,12 +199,7 @@ function storeDeletesTheKeysOfTheBmsItDrops(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        var pairs = [] as Array<Storage.ValueType>;
-        for (var n = 2; n <= 9; n++) {
-            pairs.add([n.toString(), "JBD-" + n] as Array<Storage.ValueType>);
-            Storage.setValue("scan-" + n, "h" + n);
-        }
-        Storage.setValue("bmses", pairs);
+        StoreCases.seed(2, 9);
         store.saveCycle("9", CycleCases.cycleAfter(2));
         var ok = CycleCases.equal(logger, store.choose("JBD-X", "hX"), "1");
         ok = CycleCases.equal(logger, Storage.getValue("scan-9"), null) && ok;
@@ -201,6 +207,73 @@ function storeDeletesTheKeysOfTheBmsItDrops(logger as Logger) as Boolean {
         ok = CycleCases.equal(logger, store.handle("1"), "hX") && ok;
         return CycleCases.equal(logger, StoreCases.listed(store),
             "2=JBD-2; 3=JBD-3; 4=JBD-4; 5=JBD-5; 6=JBD-6; 7=JBD-7; 8=JBD-8; 1=JBD-X") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R39 and D37: a stored list longer than 8 is trimmed from the end to 7, so 8 remain with the new BMS.
+(:test)
+function storeTrimsALongerListToMakeRoom(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        StoreCases.seed(1, 10);
+        var ok = CycleCases.equal(logger, store.choose("JBD-X", "hX"), "8");
+        ok = CycleCases.equal(logger, Storage.getValue("scan-9"), null) && ok;
+        ok = CycleCases.equal(logger, Storage.getValue("scan-10"), null) && ok;
+        ok = CycleCases.equal(logger, store.handle("8"), "hX") && ok;
+        return CycleCases.equal(logger, StoreCases.listed(store),
+            "1=JBD-1; 2=JBD-2; 3=JBD-3; 4=JBD-4; 5=JBD-5; 6=JBD-6; 7=JBD-7; 8=JBD-X") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// last never outlives its BMS: a drop deletes the last that names it, so the new BMS under that key isn't current.
+(:test)
+function storeDeletesTheLastOfADroppedBms(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        StoreCases.seed(1, 8);
+        Storage.setValue("last", "8");
+        var ok = CycleCases.equal(logger, store.choose("JBD-9", "h9"), "8");
+        ok = CycleCases.equal(logger, Storage.getValue("last"), null) && ok;
+        ok = CycleCases.equal(logger, store.currentKey(), null) && ok;
+        return CycleCases.equal(logger, Stored.glanceSource(), null) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// last never passes to a new BMS: one that a corrupt or hand-seeded bmses orphaned goes when its key is taken.
+(:test)
+function storeClearsAnOrphanedLastWhenACounterKeyIsReused(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        StoreCases.seed(1, 2);
+        Storage.setValue("last", "3");
+        var ok = CycleCases.equal(logger, store.choose("JBD-X", "hX"), "3");
+        ok = CycleCases.equal(logger, Storage.getValue("last"), null) && ok;
+        return CycleCases.equal(logger, store.currentKey(), null) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// A drop keeps the last of a BMS that survives it.
+(:test)
+function storeKeepsTheLastOfABmsThatSurvivesADrop(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        StoreCases.seed(1, 8);
+        Storage.setValue("last", "2");
+        var ok = CycleCases.equal(logger, store.choose("JBD-9", "h9"), "8");
+        ok = CycleCases.equal(logger, store.currentKey(), "2") && ok;
+        return StoreCases.glanceSource(logger, "JBD-2", 0) && ok;
     } finally {
         box.restore();
     }
@@ -344,7 +417,9 @@ function storedGlanceSourceShowsTheCurrentBmsOnly(logger as Logger) as Boolean {
         store.choose(StoreCases.NAME, "h2");
         store.saveCycle("2", CycleCases.cycleAfter(2));
         ok = CycleCases.equal(logger, Stored.glanceSource(), null) && ok;
-        store.setCurrent("2");
+        // Second in bmses, so the BMS last names is told apart from the first saved.
+        Storage.setValue("last", "2");
+        ok = CycleCases.equal(logger, StoreCases.listed(store), "1=JBD-1; 2=" + StoreCases.NAME) && ok;
         ok = StoreCases.glanceSource(logger, StoreCases.NAME, 2) && ok;
         Storage.setValue("last", "9");
         return CycleCases.equal(logger, Stored.glanceSource(), null) && ok;

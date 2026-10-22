@@ -48,16 +48,18 @@ class BmsStore {
             }
             return bms.key;
         }
-        // A while, not an if: a bmses that this class didn't write may hold more than 8.
+        // Leaves room for the new BMS even when a stored list holds more than 8.
         while (saved.size() >= MAX_BMSES) {
             var dropped = saved[saved.size() - 1];
             saved = saved.slice(0, saved.size() - 1);
             Storage.deleteValue(SCAN + dropped.key);
             Storage.deleteValue(Stored.CYCLE + dropped.key);
+            clearCurrent(dropped.key);
         }
         var bms = new SavedBms(counterKey(saved), name != null ? name : counterName(saved));
-        // A counter key names no battery: a cycle under it is an earlier BMS's that a corrupt bmses lost.
+        // A counter key names no battery: a cycle or a last under it is an earlier BMS's that a corrupt bmses lost.
         Storage.deleteValue(Stored.CYCLE + bms.key);
+        clearCurrent(bms.key);
         Storage.setValue(SCAN + bms.key, handle);
         saved.add(bms);
         write(saved);
@@ -103,6 +105,13 @@ class BmsStore {
         ordered.addAll(saved.slice(at + 1, null));
         write(ordered);
         Storage.setValue(Stored.LAST, key);
+    }
+
+    // Deletes last when it names key, so last never outlives its BMS or passes to a new one.
+    private function clearCurrent(key as String) as Void {
+        if (key.equals(Storage.getValue(Stored.LAST))) {
+            Storage.deleteValue(Stored.LAST);
+        }
     }
 
     // The index of the BMS whose saved handle equals handle, or -1. ScanResult.equals matched one battery across
