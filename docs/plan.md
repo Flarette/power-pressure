@@ -1032,3 +1032,64 @@ photos. Answers so far:
   `equals` fails across scans, every rescan would save a duplicate. How
   BMSes are told apart (R12) goes back to the owner with that answer; the
   matching rule lives in `BmsStore.add`, not in the Storage format.
+
+### 22 October 2026, probe v2 results
+
+The owner ran probe v2 from 11:49 to 13:55. The probe's log file filled,
+so these answers come from the log, pulled by USB, not from photos. The
+watch keeps about 10 KB of log: past 5 KB it moves the file to `.BAK`,
+overwriting the last one. Part of Run 5 was lost that way.
+
+- **Q9, a fresh scan result matches the saved one: yes.** `equals yes,
+  isSameDevice yes` in all seven launches that scanned with a saved BMS,
+  including after a watch restart. `hasAddress` says yes for the known
+  address in both cases, but the probe never asked about a wrong one.
+- **Q2, advertisement: confirmed.** The watch receives 25 bytes: flags,
+  service `FF00`, and the name `JBD-SP16S020-L8S`. No manufacturer data,
+  no state of charge, no current. Every reading needs a connection. The
+  BMS advertises about once a second and is found within half a second.
+- **Q5, advertising while the phone app is connected: no.** No
+  advertisement for 157 s while the phone app held the BMS. Advertising
+  resumed within seconds of the phone app leaving the foreground.
+- **Q10, connection paths.** Time from `pairDevice` to connected:
+  - Scan kept on until connected (hold BACK): 1.1 s. The owner reports
+    1 to 2 s on the attempts the log lost.
+  - Scan stopped first (START): 4.2, 4.6, 9.2, and 14.8 s.
+  - A saved result with no scan: 8.7 s and 28.9 s, and once a hang of
+    239 s. After that hang was released, the watch answered no Bluetooth
+    request (four scans got no `scan state` callback) until the owner
+    restarted the watch. The launch before it, the first after a probe
+    that a USB plug ended mid-scan, never got its registration callback.
+  - Out of range, a connection never completes on its own. Released after
+    30 s, the watch still answered the next request.
+- **Q7, first request after idling: needed one resend.** After about
+  35 minutes with no current and no connection, the write succeeded but
+  the BMS answered only send #2. After activity, every first request was
+  answered on send #1.
+- **Q6, notification sizes: confirmed.** Every reply is 45 B in
+  20+20+5 B, answered in 86 to 266 ms; near the edge of range, up to
+  1,487 ms. One unrequested 1-byte notification arrived while polling was
+  paused; `FrameBuffer` drops it at the next frame start.
+- **Q8, same device: confirmed** on every connection, CCCD, and FF01
+  callback. Writes without response call back in 46 to 72 ms, status 0.
+- **Dropped connections.** Walking away, the watch reported the
+  disconnect 11 to 16 s after the last reply, and reconnected on its own,
+  with no input, when the owner came back about 80 s later. The BMS sits
+  behind mirrored doors, so the connection drops whenever the owner steps
+  aside.
+- **Q4, background: the app keeps running.** With the always-on display,
+  lowering the wrist brings up the watch face; behind it the probe kept
+  polling every 5 s with no gap, and reopening resumed the same run. The
+  SDK documents this for the Venu 3 (API 4.2.3): `AppBase.onInactive()`
+  runs when the app is "hidden by system and not occupying screen",
+  `onActive()` when it's back, and the system may stop an inactive app
+  with `onStop(:suspend)`. Whether `onInactive` runs when the watch face
+  takes over is documented, not measured.
+- **Q3, input order:** the button's behavior runs first and `onKey`
+  after it returns false: START logs `select` then `key 4 START`, and
+  BACK logs `back` then `key 5 BACK`. Holding BACK reaches `onMenu`.
+- **Open for the owner before WP8:** how BMSes are told apart without an
+  address (R12), how the app connects (R13), what it does when a
+  connection drops or the app leaves the screen, the timeouts (D8), and
+  the messages for a BMS held by the phone and for a Bluetooth layer that
+  stops answering.
