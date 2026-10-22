@@ -1,10 +1,11 @@
 import Toybox.Application;
 import Toybox.Lang;
 
-// The saved BMSes as the glance reads them (D6, D29). The glance reaches all of it, so everything here is (:glance),
-// and it reads only bmses, last, and cycle-<key>: the saved handles are BmsStore's alone (D17).
+// The saved BMSes as the glance reads them (D6, D29). The glance and the complication's background service reach all of
+// it, so everything here is (:glance, :background), and it reads only bmses, last, and cycle-<key>: the saved handles
+// are BmsStore's alone (D17).
 
-(:glance)
+(:glance, :background)
 class SavedBms {
     var key as String;
     var name as String;
@@ -15,7 +16,7 @@ class SavedBms {
     }
 }
 
-(:glance)
+(:glance, :background)
 module Stored {
 
     // D6's Storage keys that the glance reads.

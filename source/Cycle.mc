@@ -1,11 +1,12 @@
 import Toybox.Lang;
 import Toybox.Math;
 
-// Snapshots, the cycles they form, and the estimates projected from a cycle. The glance reads all of it,
-// so everything here is (:glance). Times are UTC seconds, passed in (D3).
+// Snapshots, the cycles they form, and the estimates projected from a cycle. The glance and the complication's
+// background service read all of it, so everything here is (:glance, :background). Times are UTC seconds, passed in
+// (D3).
 
 // The values are stored in cycle-<key> (D6): keep the members in this order, and add new ones last.
-(:glance)
+(:glance, :background)
 enum State {
     STATE_DISCHARGING,
     STATE_CHARGING,
@@ -14,7 +15,7 @@ enum State {
     STATE_EMPTY
 }
 
-(:glance)
+(:glance, :background)
 enum Tier {
     TIER_LIVE,
     TIER_FULL_COLOR,
@@ -23,7 +24,7 @@ enum Tier {
 }
 
 // One BLE session (R1), in the BMS's integer units (D2).
-(:glance)
+(:glance, :background)
 class Snapshot {
     var time as Number;       // UTC s
     var remaining as Number;  // 10 mAh
@@ -69,7 +70,7 @@ class Snapshot {
 }
 
 // What a cycle projects at one time.
-(:glance)
+(:glance, :background)
 class Estimate {
     var soc as Number;                 // displayed: 99 or more reads 100
     var state as State;
@@ -91,7 +92,7 @@ class Estimate {
     }
 }
 
-(:glance)
+(:glance, :background)
 module Cycle {
 
     // R3: ±0.5 A, in 10 mA.

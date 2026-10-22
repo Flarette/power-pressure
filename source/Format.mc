@@ -1,9 +1,10 @@
 import Toybox.Lang;
 import Toybox.Math;
 
-// The screen text for numbers and times (S6, D11, D26, D27). The glance formats its lines too, so this is (:glance).
+// The screen text for numbers and times (S6, D11, D26, D27). The glance formats its lines too, and the complication's
+// background service its SoC, so this is (:glance, :background).
 // Inputs are the BMS's integer units and UTC seconds (D2); English only, in code (D5).
-(:glance)
+(:glance, :background)
 module Format {
 
     function timeLeft(seconds as Number) as String {
