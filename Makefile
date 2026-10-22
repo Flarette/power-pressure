@@ -18,6 +18,9 @@ SIM_STORAGE = "$(SIM_APPS)"/SETTINGS/POWER*PRESSURE*.SET "$(SIM_APPS)"/DATA/POWE
 SIM_LOCK := /tmp/power-pressure-sim.lock
 LOCK_SIM := /usr/bin/lockf -k -t 900 $(SIM_LOCK) $(MAKE) --no-print-directory SIM_LOCKED=1
 WAIT ?= 5
+# The mock scenarios that SCENARIO numbers from 0, in the order of resources-mock/jsonData.xml and MockScenario.load:
+# S3's main pages, Details pages, and BMS lists, then S4's glances, which the app seeds into Storage when it starts.
+SCENARIOS := P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15 P16 E1 E2 E3 E4 L1 L2 L3 G1 G2 G3 G4 G5 G6 G7 G8
 
 # $(1) jungles, $(2) output, $(3) extra flags, $(4) a shell command to run first, such as a umask.
 # macOS ships GNU make 3.81, which ignores .SHELLFLAGS, so pipefail is set here or tee hides monkeyc's exit code.
@@ -84,6 +87,11 @@ hold-sim:
 
 # `make sim SCENARIO=<n>` starts mock scenario n on fresh settings and Storage.
 sim-scenario:
+	@set -- $(SCENARIOS); \
+	if ! [[ "$(SCENARIO)" =~ ^[0-9]+$$ ]] || (( 10#$(SCENARIO) >= $$# )); then \
+		echo "error: SCENARIO must be 0 to $$(($$# - 1))" >&2; exit 1; \
+	fi; \
+	shift $$((10#$(SCENARIO))); echo "scenario $(SCENARIO): $$1"
 	@mkdir -p bin/sim
 	@printf '<properties>\n    <property id="mockScenario" type="number">%s</property>\n</properties>\n' \
 		"$(SCENARIO)" > bin/sim/properties.xml

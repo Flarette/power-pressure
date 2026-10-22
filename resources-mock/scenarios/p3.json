@@ -1,0 +1,8 @@
+{
+  "bmses": [
+    {"name": "JBD-SP16S020-L8S", "handle": "l8s", "chosen": true, "rssi": -58}
+  ],
+  "frames": [
+    "DD0300260AB407D01D4C30D400102078000000000000103C0308030C100BF90BFC000000000000000000F9AF77"
+  ]
+}

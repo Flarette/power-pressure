@@ -1,0 +1,33 @@
+<jsonDataResources>
+    <jsonData id="MockP1" filename="scenarios/p1.json" />
+    <jsonData id="MockP2" filename="scenarios/p2.json" />
+    <jsonData id="MockP3" filename="scenarios/p3.json" />
+    <jsonData id="MockP4" filename="scenarios/p4.json" />
+    <jsonData id="MockP5" filename="scenarios/p5.json" />
+    <jsonData id="MockP6" filename="scenarios/p6.json" />
+    <jsonData id="MockP7" filename="scenarios/p7.json" />
+    <jsonData id="MockP8" filename="scenarios/p8.json" />
+    <jsonData id="MockP9" filename="scenarios/p9.json" />
+    <jsonData id="MockP10" filename="scenarios/p10.json" />
+    <jsonData id="MockP11" filename="scenarios/p11.json" />
+    <jsonData id="MockP12" filename="scenarios/p12.json" />
+    <jsonData id="MockP13" filename="scenarios/p13.json" />
+    <jsonData id="MockP14" filename="scenarios/p14.json" />
+    <jsonData id="MockP15" filename="scenarios/p15.json" />
+    <jsonData id="MockP16" filename="scenarios/p16.json" />
+    <jsonData id="MockE1" filename="scenarios/e1.json" />
+    <jsonData id="MockE2" filename="scenarios/e2.json" />
+    <jsonData id="MockE3" filename="scenarios/e3.json" />
+    <jsonData id="MockE4" filename="scenarios/e4.json" />
+    <jsonData id="MockL1" filename="scenarios/l1.json" />
+    <jsonData id="MockL2" filename="scenarios/l2.json" />
+    <jsonData id="MockL3" filename="scenarios/l3.json" />
+    <jsonData id="MockG1" filename="scenarios/g1.json" />
+    <jsonData id="MockG2" filename="scenarios/g2.json" />
+    <jsonData id="MockG3" filename="scenarios/g3.json" />
+    <jsonData id="MockG4" filename="scenarios/g4.json" />
+    <jsonData id="MockG5" filename="scenarios/g5.json" />
+    <jsonData id="MockG6" filename="scenarios/g6.json" />
+    <jsonData id="MockG7" filename="scenarios/g7.json" />
+    <jsonData id="MockG8" filename="scenarios/g8.json" />
+</jsonDataResources>
