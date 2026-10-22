@@ -21,9 +21,9 @@ class GlanceModel {
     var rate as String or Null;        // "-6.0%/h"
     var triangle as Triangle;
     var triangleColor as Number;
-    var line as String or Null;        // "5 h 47 min left", "Full", "Projected empty at 21:42"
+    var line as String or Null;        // "5 h 47 min left", "Full", "Discharging"
     var lineColor as Number;
-    var age as String or Null;         // "Updated 20 min ago", "Last seen 3 h ago"
+    var age as String or Null;         // "Updated 20 min ago", "Last seen 12 h ago"
 
     // An empty glance, which Glances.glance fills in.
     function initialize() {
@@ -51,22 +51,21 @@ module Glances {
         }
         var tier = Cycle.tierOf(estimate, now);
         var state = estimate.state;
-        var ranOut = estimate.runOut != RUN_OUT_NONE;
         model.barFill = estimate.soc;
         model.barColor = Palette.zone(estimate.soc, tier);
         model.soc = estimate.soc + "%";
         model.socColor = Palette.number(tier);
-        // R24: the estimate leaves it null for Full, Disconnected, and a run-out.
+        // R24: the estimate leaves it null for Full, Empty, Disconnected, and a stopped estimate.
         var rate = estimate.ratePerHour;
         model.rate = rate == null ? null : Format.rate(rate);
-        model.triangle = triangle(state, ranOut);
+        model.triangle = triangle(state, estimate.stopped);
         model.triangleColor = Palette.state(state, tier);
-        // The glance has no state word, so Full and Disconnected take the line, unless the run-out line does.
-        if (!ranOut && alone(state)) {
+        // The glance has no state word, so the line carries it for Full, Disconnected, and a stopped estimate (R17).
+        if (estimate.stopped || alone(state)) {
             model.line = word(state);
             model.lineColor = Palette.state(state, tier);
         } else {
-            model.line = line2(estimate, tzOffset, is24h);
+            model.line = timeLeft(estimate);
             model.lineColor = Palette.number(tier);
         }
         model.age = top(estimate, now);
@@ -91,9 +90,9 @@ module Glances {
         return state == STATE_FULL || state == STATE_DISCONNECTED;
     }
 
-    // Down while discharging and up while charging; none on a run-out screen (P12, P13).
-    function triangle(state as State, ranOut as Boolean) as Triangle {
-        if (ranOut) {
+    // Down while discharging and up while charging; none once the estimate has stopped (R17).
+    function triangle(state as State, stopped as Boolean) as Triangle {
+        if (stopped) {
             return TRIANGLE_NONE;
         }
         if (state == STATE_DISCHARGING) {
@@ -102,25 +101,13 @@ module Glances {
         return state == STATE_CHARGING ? TRIANGLE_UP : TRIANGLE_NONE;
     }
 
-    // D28: "Last seen" exactly when the estimate has run out.
+    // D28: "Last seen" exactly when the estimate has stopped.
     function top(estimate as Estimate, now as Number) as String {
-        var prefix = estimate.runOut == RUN_OUT_NONE ? "Updated " : "Last seen ";
+        var prefix = estimate.stopped ? "Last seen " : "Updated ";
         return prefix + Format.age(now - estimate.last.time);
     }
 
-    // The time to empty or to full, or what a run-out adds (R17); null when the estimate has neither.
-    function line2(estimate as Estimate, tzOffset as Number, is24h as Boolean) as String or Null {
-        var at = estimate.runOutAt;
-        if (estimate.runOut == RUN_OUT_EMPTY && at != null) {
-            return "Projected empty at " + Format.clock(at, tzOffset, is24h);
-        }
-        if (estimate.runOut == RUN_OUT_CAP) {
-            return "No estimate after 12 h";
-        }
-        return timeLeft(estimate);
-    }
-
-    // Null for Full, Disconnected, a run-out, and a flat projection (D25).
+    // Null for Full, Empty, Disconnected, a stopped estimate, and a flat projection (D25).
     function timeLeft(estimate as Estimate) as String or Null {
         var seconds = estimate.timeLeft;
         if (seconds == null) {

@@ -7,3 +7,4 @@
 - WP3: the simulator window's owner name varies between launches, `Connect IQ Device Simulator` or `ConnectIQ`, with the title `CIQ Simulator`, whether or not the simulator is stuck. `make screenshot` matched only the first and printed `simulator window not found`; the orchestrator made it accept both.
 - WP13: `docs/probe.md` still tells the owner to run `make probe`, which WP13 removed with the rest of the probe (D30).
 - WP13: the comment above `indexOfHandle` in `source/BmsStore.mc` still calls probe question 9 open; probe v2 answered it (`equals` matched in all seven launches).
+- WP14: `Glances.word` and `Glances.alone` in `source/GlanceModel.mc` have no case for `STATE_EMPTY`, and `Palette.state` colors it blue, so until WP15 and WP17 an Empty estimate reads `Disconnected` in blue on the page and the glance, not alone. WP14 deleted the X2 page and glance tests (`s3P12`, `s4G5`) rather than assert that.

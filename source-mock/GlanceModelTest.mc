@@ -60,18 +60,6 @@ function s4G4ShowsAProjectedFullMuted(logger as Logger) as Boolean {
     } as Dictionary<String, Object or Null>);
 }
 
-// R17 and R24: no rate for a run-out.
-(:test)
-function s4G5ShowsTheProjectedEmptyTimeInGray(logger as Logger) as Boolean {
-    var model = GlanceCases.glance([CycleCases.l()] as Array<Snapshot>, CycleCases.at(0, 23, 0));
-    return GlanceCases.checkGlance(logger, model, {
-        "title" => ModelCases.NAME, "empty" => null,
-        "barFill" => 12, "barColor" => ModelCases.RING_GRAY, "soc" => "12%", "socColor" => ModelCases.GRAY,
-        "rate" => null, "triangle" => TRIANGLE_NONE,
-        "line" => "Projected empty at 21:42", "lineColor" => ModelCases.GRAY, "age" => "Last seen 3 h ago"
-    } as Dictionary<String, Object or Null>);
-}
-
 (:test)
 function s4G6ShowsNoBmsYetWithNothingSaved(logger as Logger) as Boolean {
     var model = Glances.glance(null, [] as Array<Snapshot>, CycleCases.MON, 0, true);
@@ -91,15 +79,27 @@ function glanceShowsNoDataYetForASavedBmsWithNoSnapshot(logger as Logger) as Boo
     } as Dictionary<String, Object or Null>);
 }
 
-// D28: X4 runs out with the cap; the run-out line takes the place of the word.
+// R17 and R24: X4 stops at 12 h; its word takes the line, with no rate.
 (:test)
-function glanceShowsACappedDisconnectedInGray(logger as Logger) as Boolean {
+function glanceShowsAStoppedDisconnectedAsItsWordInGray(logger as Logger) as Boolean {
     var m = CycleCases.snapshot(CycleCases.at(0, 9, 0), 8000, 64, 20, 2650);
-    var model = GlanceCases.glance([m] as Array<Snapshot>, m.time + 12 * 3600 + 60);
+    var model = GlanceCases.glance([m] as Array<Snapshot>, m.time + 12 * 3600);
     return GlanceCases.checkGlance(logger, model, {
         "title" => ModelCases.NAME, "empty" => null,
         "barFill" => 64, "barColor" => ModelCases.RING_GRAY, "soc" => "64%", "socColor" => ModelCases.GRAY,
         "rate" => null, "triangle" => TRIANGLE_NONE,
-        "line" => "No estimate after 12 h", "lineColor" => ModelCases.GRAY, "age" => "Last seen 12 h ago"
+        "line" => "Disconnected", "lineColor" => ModelCases.GRAY, "age" => "Last seen 12 h ago"
+    } as Dictionary<String, Object or Null>);
+}
+
+// R17 and R24: X6 stops at 20:00; the word takes the time left's line, with no triangle and no rate.
+(:test)
+function glanceShowsAStoppedDischargeAsItsWordInGray(logger as Logger) as Boolean {
+    var model = GlanceCases.glance([CycleCases.g()] as Array<Snapshot>, CycleCases.at(0, 20, 0));
+    return GlanceCases.checkGlance(logger, model, {
+        "title" => ModelCases.NAME, "empty" => null,
+        "barFill" => 29, "barColor" => ModelCases.RING_GRAY, "soc" => "29%", "socColor" => ModelCases.GRAY,
+        "rate" => null, "triangle" => TRIANGLE_NONE,
+        "line" => "Discharging", "lineColor" => ModelCases.GRAY, "age" => "Last seen 12 h ago"
     } as Dictionary<String, Object or Null>);
 }

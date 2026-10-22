@@ -44,6 +44,11 @@ module CycleCases {
         return snapshot(at(0, 20, 0), 1500, 12, -880, 2560);
     }
 
+    // X6's G.
+    function g() as Snapshot {
+        return snapshot(at(0, 8, 0), 6000, 48, -200, 2600);
+    }
+
     // The cycle after S2's first count events, A to E, each passed through append in order.
     function cycleAfter(count as Number) as Array<Snapshot> {
         var events = [a(), b(), c(), d(), e()] as Array<Snapshot>;
@@ -87,7 +92,7 @@ module CycleCases {
     }
 
     // S2's columns: the cycle's length, then the estimate's SoC, state, time left in minutes rounded to the
-    // nearest, watts, and tier.
+    // nearest, watts, and tier. None of these estimates has stopped.
     function step(logger as Logger, cycle as Array<Snapshot>, now as Number, length as Number, soc as Number,
             state as State, minutesLeft as Number or Null, watts as Number or Null, tier as Tier) as Boolean {
         var ok = equal(logger, cycle.size(), length);
@@ -95,6 +100,7 @@ module CycleCases {
         if (estimate == null) {
             return false;
         }
+        ok = equal(logger, estimate.stopped, false) && ok;
         ok = equal(logger, estimate.soc, soc) && ok;
         ok = equal(logger, estimate.state, state) && ok;
         var timeLeft = estimate.timeLeft;
@@ -103,20 +109,25 @@ module CycleCases {
         return equal(logger, Cycle.tierOf(estimate, now), tier) && ok;
     }
 
-    // A run-out keeps the last snapshot's SoC and state, and shows nothing that changes (D24).
-    function ranOut(logger as Logger, estimate as Estimate, runOut as RunOut, runOutAt as Number or Null,
-            soc as Number, state as State) as Boolean {
-        var ok = equal(logger, estimate.runOut, runOut);
-        ok = equal(logger, estimate.runOutAt, runOutAt) && ok;
-        ok = equal(logger, estimate.soc, soc) && ok;
+    // An estimate that shows nothing that changes: Full, Empty, Disconnected, a flat projection, or a stopped
+    // one, with no watts, time left, or rate per hour (D24, D25).
+    function flat(logger as Logger, cycle as Array<Snapshot>, now as Number, soc as Number, state as State,
+            stopped as Boolean, tier as Tier) as Boolean {
+        var estimate = estimateAt(logger, cycle, now);
+        if (estimate == null) {
+            return false;
+        }
+        var ok = equal(logger, estimate.soc, soc);
         ok = equal(logger, estimate.state, state) && ok;
+        ok = equal(logger, estimate.stopped, stopped) && ok;
         ok = equal(logger, estimate.watts, null) && ok;
         ok = equal(logger, estimate.timeLeft, null) && ok;
-        return equal(logger, estimate.ratePerHour, null) && ok;
+        ok = equal(logger, estimate.ratePerHour, null) && ok;
+        return equal(logger, Cycle.tierOf(estimate, now), tier) && ok;
     }
 
     // D25: a stored snapshot at SoC 37 whose state its current disagrees with projects flat, showing nothing
-    // that changes, and runs out only with the cap.
+    // that changes, and stops at exactly 12 h (D32).
     function storedProjectsFlat(logger as Logger, current as Number, state as State) as Boolean {
         var start = at(0, 9, 0);
         var stored = Snapshot.fromArray([start, 4612, NOMINAL, 37, current, 2608, state as Number]);
@@ -126,11 +137,22 @@ module CycleCases {
         }
         var cycle = [stored] as Array<Snapshot>;
         var capped = start + 12 * 3600;
-        var ok = step(logger, cycle, capped, 1, 37, state, null, null, TIER_MUTED);
-        var flat = estimateAt(logger, cycle, capped);
-        ok = flat != null && equal(logger, flat.runOut, RUN_OUT_NONE) && equal(logger, flat.ratePerHour, null) && ok;
-        var after = estimateAt(logger, cycle, capped + 1);
-        return after != null && ranOut(logger, after, RUN_OUT_CAP, null, 37, state) && ok;
+        var ok = flat(logger, cycle, capped - 1, 37, state, false, TIER_MUTED);
+        return flat(logger, cycle, capped, 37, state, true, TIER_GRAY) && ok;
+    }
+
+    // [mean current, SoC, state] rows for stateOf.
+    function states(logger as Logger, cases as Array<[Number, Number, State]>) as Boolean {
+        var ok = true;
+        for (var i = 0; i < cases.size(); i++) {
+            var row = cases[i];
+            var state = Cycle.stateOf(row[0], row[1]);
+            if (state != row[2]) {
+                logger.error(row[0].toString() + " at " + row[1] + "%: expected " + row[2] + " got " + state);
+                ok = false;
+            }
+        }
+        return ok;
     }
 }
 
@@ -187,23 +209,20 @@ function s2Step8StartsACycleWhenTheStateChanges(logger as Logger) as Boolean {
         2 * 60 + 30, 548, TIER_FULL_COLOR);
 }
 
+// R21: the projection reached full at 14:30.
 (:test)
 function s2Step9ShowsFullOnceTheChargeProjectionFills(logger as Logger) as Boolean {
     var cycle = CycleCases.cycleAfter(5);
-    var now = CycleCases.at(1, 20, 0);
-    var ok = CycleCases.step(logger, cycle, now, 1, 100, STATE_FULL, null, null, TIER_MUTED);
-    var estimate = CycleCases.estimateAt(logger, cycle, now);
-    return estimate != null && CycleCases.equal(logger, estimate.runOut, RUN_OUT_NONE)
-        && CycleCases.equal(logger, estimate.ratePerHour, null) && ok;
+    var ok = CycleCases.equal(logger, cycle.size(), 1);
+    return CycleCases.flat(logger, cycle, CycleCases.at(1, 20, 0), 100, STATE_FULL, false, TIER_MUTED) && ok;
 }
 
+// R17 and D32: exactly 12 h after E the projection stops at the Full it had reached.
 (:test)
-function s2Step10RunsOutWithTheCapAfter12h(logger as Logger) as Boolean {
+function s2Step10StopsAtFullExactly12hAfterE(logger as Logger) as Boolean {
     var cycle = CycleCases.cycleAfter(5);
-    var now = CycleCases.at(2, 0, 1);
-    var ok = CycleCases.step(logger, cycle, now, 1, 60, STATE_CHARGING, null, null, TIER_GRAY);
-    var estimate = CycleCases.estimateAt(logger, cycle, now);
-    return estimate != null && CycleCases.ranOut(logger, estimate, RUN_OUT_CAP, null, 60, STATE_CHARGING) && ok;
+    var ok = CycleCases.equal(logger, cycle.size(), 1);
+    return CycleCases.flat(logger, cycle, CycleCases.at(2, 0, 0), 100, STATE_FULL, true, TIER_GRAY) && ok;
 }
 
 (:test)
@@ -225,29 +244,29 @@ function x1StartsACycleWhenFullTurnsToDischarging(logger as Logger) as Boolean {
 (:test)
 function x2ProjectsFortyTwoMinutesLeftAfterAnHour(logger as Logger) as Boolean {
     var cycle = CycleCases.cycleOf([CycleCases.l()] as Array<Snapshot>);
-    var now = CycleCases.at(0, 21, 0);
-    var ok = CycleCases.step(logger, cycle, now, 1, 5, STATE_DISCHARGING, 42, 225, TIER_MUTED);
-    var estimate = CycleCases.estimateAt(logger, cycle, now);
-    return estimate != null && CycleCases.equal(logger, estimate.runOut, RUN_OUT_NONE) && ok;
+    return CycleCases.step(logger, cycle, CycleCases.at(0, 21, 0), 1, 5, STATE_DISCHARGING, 42, 225, TIER_MUTED);
+}
+
+// R34: 20:00 + 6136 s is 21:42. A second before, it still discharges, at a displayed 0% with 1 s left.
+(:test)
+function x2ReachesEmptyAt2142(logger as Logger) as Boolean {
+    var l = CycleCases.l();
+    var cycle = [l] as Array<Snapshot>;
+    var ok = CycleCases.step(logger, cycle, l.time + 6135, 1, 0, STATE_DISCHARGING, 0, 225, TIER_MUTED);
+    return CycleCases.flat(logger, cycle, l.time + 6136, 0, STATE_EMPTY, false, TIER_MUTED) && ok;
 }
 
 (:test)
-function x2RunsOutAtEmpty(logger as Logger) as Boolean {
-    var l = CycleCases.l();
-    var now = CycleCases.at(0, 23, 0);
-    var estimate = CycleCases.estimateAt(logger, [l] as Array<Snapshot>, now);
-    // 20:00 + 6136 s is 21:42.
-    return estimate != null && CycleCases.ranOut(logger, estimate, RUN_OUT_EMPTY, l.time + 6136, 12, STATE_DISCHARGING)
-        && CycleCases.equal(logger, Cycle.tierOf(estimate, now), TIER_GRAY);
+function x2ShowsEmptyMutedAt2300(logger as Logger) as Boolean {
+    return CycleCases.flat(logger, [CycleCases.l()] as Array<Snapshot>, CycleCases.at(0, 23, 0), 0, STATE_EMPTY,
+        false, TIER_MUTED);
 }
 
+// R17 and D32: Tue 08:00 is exactly 12 h after L.
 (:test)
-function x2StaysRunOutAtEmptyPast12h(logger as Logger) as Boolean {
-    var l = CycleCases.l();
-    var now = CycleCases.at(1, 8, 1);
-    var estimate = CycleCases.estimateAt(logger, [l] as Array<Snapshot>, now);
-    return estimate != null && CycleCases.ranOut(logger, estimate, RUN_OUT_EMPTY, l.time + 6136, 12, STATE_DISCHARGING)
-        && CycleCases.equal(logger, Cycle.tierOf(estimate, now), TIER_GRAY);
+function x2StopsAtEmptyExactly12hAfterL(logger as Logger) as Boolean {
+    return CycleCases.flat(logger, [CycleCases.l()] as Array<Snapshot>, CycleCases.at(1, 8, 0), 0, STATE_EMPTY,
+        true, TIER_GRAY);
 }
 
 (:test)
@@ -260,28 +279,51 @@ function x3KeepsARiseWithinTheTolerance(logger as Logger) as Boolean {
 }
 
 (:test)
-function x4ProjectsDisconnectedFlatUntilTheCap(logger as Logger) as Boolean {
+function x4ProjectsDisconnectedFlatUntilItStopsAt12h(logger as Logger) as Boolean {
     var m = CycleCases.snapshot(CycleCases.at(0, 9, 0), 8000, 64, 20, 2650);
     var ok = CycleCases.equal(logger, m.state, STATE_DISCONNECTED);
     var cycle = [m] as Array<Snapshot>;
     var capped = m.time + 12 * 3600;
-    ok = CycleCases.step(logger, cycle, capped, 1, 64, STATE_DISCONNECTED, null, null, TIER_MUTED) && ok;
-    var flat = CycleCases.estimateAt(logger, cycle, capped);
-    ok = flat != null && CycleCases.equal(logger, flat.runOut, RUN_OUT_NONE)
-        && CycleCases.equal(logger, flat.ratePerHour, null) && ok;
-    var after = CycleCases.estimateAt(logger, cycle, capped + 1);
-    return after != null && CycleCases.ranOut(logger, after, RUN_OUT_CAP, null, 64, STATE_DISCONNECTED)
-        && CycleCases.equal(logger, Cycle.tierOf(after, capped + 1), TIER_GRAY) && ok;
+    ok = CycleCases.flat(logger, cycle, capped - 1, 64, STATE_DISCONNECTED, false, TIER_MUTED) && ok;
+    return CycleCases.flat(logger, cycle, capped, 64, STATE_DISCONNECTED, true, TIER_GRAY) && ok;
 }
 
+// R34
 (:test)
-function estimateStillProjectsExactly12hAfterTheSnapshot(logger as Logger) as Boolean {
+function x5MakesSoc0EmptyUnlessCharging(logger as Logger) as Boolean {
+    return CycleCases.states(logger, [
+        [0, 0, STATE_EMPTY], [-100, 0, STATE_EMPTY], [100, 0, STATE_CHARGING], [0, 1, STATE_DISCONNECTED]
+    ] as Array<[Number, Number, State]>);
+}
+
+// R17: 6000 at 2.00 A would last 30 h, so the projection stops short of empty, at what it had at 12 h. Uncapped,
+// Tue 08:00 would read 10.
+(:test)
+function x6StopsMidProjectionAt12h(logger as Logger) as Boolean {
+    var cycle = [CycleCases.g()] as Array<Snapshot>;
+    var ok = CycleCases.step(logger, cycle, CycleCases.at(0, 19, 59), 1, 29, STATE_DISCHARGING, 18 * 60 + 1, 52,
+        TIER_MUTED);
+    ok = CycleCases.flat(logger, cycle, CycleCases.at(0, 20, 0), 29, STATE_DISCHARGING, true, TIER_GRAY) && ok;
+    return CycleCases.flat(logger, cycle, CycleCases.at(1, 8, 0), 29, STATE_DISCHARGING, true, TIER_GRAY) && ok;
+}
+
+// R9 and D32: C's 20 h 50 min, 11 h 59 min on, is still a muted projection; at 12 h it stops in gray.
+(:test)
+function tierMutesAt11h59MinAndGraysAt12h(logger as Logger) as Boolean {
     var cycle = CycleCases.cycleAfter(3);
     var capped = CycleCases.c().time + 12 * 3600;
-    // C's 20 h 50 min, 12 h on.
-    var ok = CycleCases.step(logger, cycle, capped, 1, 21, STATE_DISCHARGING, 8 * 60 + 50, 79, TIER_MUTED);
-    var after = CycleCases.estimateAt(logger, cycle, capped + 1);
-    return after != null && CycleCases.ranOut(logger, after, RUN_OUT_CAP, null, 50, STATE_DISCHARGING) && ok;
+    var ok = CycleCases.step(logger, cycle, capped - 60, 1, 21, STATE_DISCHARGING, 8 * 60 + 51, 79, TIER_MUTED);
+    return CycleCases.flat(logger, cycle, capped, 21, STATE_DISCHARGING, true, TIER_GRAY) && ok;
+}
+
+// R34: Empty projects flat, even with a discharging current from the dead band's edge.
+(:test)
+function estimateProjectsEmptyFlat(logger as Logger) as Boolean {
+    var empty = CycleCases.snapshot(CycleCases.at(0, 9, 0), 0, 0, -100, 2240);
+    var ok = CycleCases.equal(logger, empty.state, STATE_EMPTY);
+    var cycle = [empty] as Array<Snapshot>;
+    ok = CycleCases.flat(logger, cycle, empty.time + 30 * 60, 0, STATE_EMPTY, false, TIER_FULL_COLOR) && ok;
+    return CycleCases.flat(logger, cycle, empty.time + 12 * 3600, 0, STATE_EMPTY, true, TIER_GRAY) && ok;
 }
 
 (:test)
@@ -395,15 +437,14 @@ function rateFallsBackToTheMeanCurrentOnASlopeInsideTheDeadBand(logger as Logger
     return ok;
 }
 
-// D23: a run-out is gray from the moment it happens.
+// D23: Empty in full color until 60 min after the snapshot, then muted (R34).
 (:test)
-function tierIsGrayForARunOutWithin60Min(logger as Logger) as Boolean {
-    // 300 at 7.54 A runs out in 1432 s.
+function tierKeepsADischargeThatEmptiesWithin60MinInFullColor(logger as Logger) as Boolean {
+    // 300 at 7.54 A empties in 1432 s.
     var n = CycleCases.snapshot(CycleCases.at(0, 10, 0), 300, 2, -754, 2500);
-    var now = n.time + 30 * 60;
-    var estimate = CycleCases.estimateAt(logger, [n] as Array<Snapshot>, now);
-    return estimate != null && CycleCases.ranOut(logger, estimate, RUN_OUT_EMPTY, n.time + 1432, 2, STATE_DISCHARGING)
-        && CycleCases.equal(logger, Cycle.tierOf(estimate, now), TIER_GRAY);
+    var cycle = [n] as Array<Snapshot>;
+    var ok = CycleCases.flat(logger, cycle, n.time + 30 * 60, 0, STATE_EMPTY, false, TIER_FULL_COLOR);
+    return CycleCases.flat(logger, cycle, n.time + 60 * 60, 0, STATE_EMPTY, false, TIER_MUTED) && ok;
 }
 
 // D23: Full in full color until 60 min after the snapshot, then muted (R21).
@@ -416,25 +457,15 @@ function tierKeepsAChargeThatFillsWithin60MinInFullColor(logger as Logger) as Bo
     return CycleCases.step(logger, cycle, g.time + 60 * 60, 1, 100, STATE_FULL, null, null, TIER_MUTED) && ok;
 }
 
+// R34's table: Empty at 0% unless charging.
 (:test)
-function stateOfSplitsAtTheDeadBandAnd99Percent(logger as Logger) as Boolean {
-    // [mean current, SoC, state]
-    var cases = [
-        [-51, 50, STATE_DISCHARGING], [-51, 100, STATE_DISCHARGING],
-        [-50, 98, STATE_DISCONNECTED], [-50, 99, STATE_FULL],
-        [50, 98, STATE_DISCONNECTED], [50, 99, STATE_FULL],
-        [51, 98, STATE_CHARGING], [51, 99, STATE_FULL]
-    ] as Array<[Number, Number, State]>;
-    var ok = true;
-    for (var i = 0; i < cases.size(); i++) {
-        var row = cases[i];
-        var state = Cycle.stateOf(row[0], row[1]);
-        if (state != row[2]) {
-            logger.error(row[0].toString() + " at " + row[1] + "%: expected " + row[2] + " got " + state);
-            ok = false;
-        }
-    }
-    return ok;
+function stateOfSplitsAtTheDeadBand0And99Percent(logger as Logger) as Boolean {
+    return CycleCases.states(logger, [
+        [-51, 0, STATE_EMPTY], [-51, 1, STATE_DISCHARGING], [-51, 50, STATE_DISCHARGING], [-51, 100, STATE_DISCHARGING],
+        [-50, 0, STATE_EMPTY], [-50, 1, STATE_DISCONNECTED], [-50, 98, STATE_DISCONNECTED], [-50, 99, STATE_FULL],
+        [50, 0, STATE_EMPTY], [50, 1, STATE_DISCONNECTED], [50, 98, STATE_DISCONNECTED], [50, 99, STATE_FULL],
+        [51, 0, STATE_CHARGING], [51, 98, STATE_CHARGING], [51, 99, STATE_FULL]
+    ] as Array<[Number, Number, State]>);
 }
 
 // The gap and the tolerance (125 here) start a new cycle only when exceeded.
@@ -526,7 +557,7 @@ function snapshotFromArrayRejectsBadValues(logger as Logger) as Boolean {
         "6 numbers" => [1792400520, 4612, 12500, 37, -754, 2608],
         "8 numbers" => [1792400520, 4612, 12500, 37, -754, 2608, 0, 0],
         "a string field" => [1792400520, "4612", 12500, 37, -754, 2608, 0],
-        "state 7" => [1792400520, 4612, 12500, 37, -754, 2608, 7],
+        "state 5" => [1792400520, 4612, 12500, 37, -754, 2608, 5],
         "nominal 0" => [1792400520, 4612, 0, 37, -754, 2608, 0]
     } as Dictionary<String, Object or Null>;
     var names = cases.keys();
@@ -538,4 +569,16 @@ function snapshotFromArrayRejectsBadValues(logger as Logger) as Boolean {
         }
     }
     return ok;
+}
+
+// R34: Empty is stored as 4, after the states stored before it (D6).
+(:test)
+function snapshotFromArrayAcceptsTheEmptyState(logger as Logger) as Boolean {
+    var ok = CycleCases.equal(logger, STATE_EMPTY as Number, 4);
+    var back = Snapshot.fromArray([1792400520, 0, 12500, 0, 0, 2240, 4]);
+    if (back == null) {
+        logger.error("fromArray rejected state 4");
+        return false;
+    }
+    return CycleCases.equal(logger, back.state, STATE_EMPTY) && ok;
 }

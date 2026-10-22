@@ -7,19 +7,19 @@ class ScreenModel {
     var ringFill as Number;            // 0 to 100; 0 draws the track only
     var ringColor as Number;
     var name as String or Null;        // only with 2 or more saved BMSes
-    var top as String or Null;         // "Live", "Updated 20 min ago", "Last seen 3 h ago"
+    var top as String or Null;         // "Live", "Updated 20 min ago", "Last seen 12 h ago"
     var liveDot as Boolean;
     var soc as String or Null;         // "37"; the view draws the "%"
     var socColor as Number;
     var center as String or Null;      // "No BMS yet", "No BMS found", "No data yet"; replaces soc and lines
     var word as String or Null;        // "Discharging", "Charging", "Full", "Disconnected"
     var wordColor as Number;
-    var rest as String or Null;        // "197 W", or "20:00" on a run-out screen
-    var join as String;                // " · ", or " at " on a run-out screen
+    var rest as String or Null;        // "197 W"
+    var join as String;                // " · "
     var restColor as Number;
     var triangle as Triangle;
     var alone as Boolean;              // R27
-    var line2 as String or Null;       // "6 h 7 min left", "Projected empty at 21:42"
+    var line2 as String or Null;       // "6 h 7 min left", "Full in 2 h 30 min"
     var line2Color as Number;
     var foot as String or Null;        // "26.08 V · 7.54 A", "BMS not found", "Cell undervoltage"
     var footColor as Number;
@@ -72,7 +72,7 @@ module Pages {
             return model;
         }
         if (estimate != null) {
-            showEstimate(model, estimate, now, tzOffset, is24h);
+            showEstimate(model, estimate, now);
         } else if (pages == 0) {
             model.center = status == STATUS_NONE_FOUND ? "No BMS found" : "No BMS yet";
         } else {
@@ -104,23 +104,16 @@ module Pages {
         showAlerts(model, reading);
     }
 
-    // R17: a run-out names the snapshot's time after the word and what it ran out with on line 2, all in gray.
-    function showEstimate(model as ScreenModel, estimate as Estimate, now as Number, tzOffset as Number,
-            is24h as Boolean) as Void {
+    // R17: a stopped estimate has no watts or time left, so it shows the word with no triangle, all in gray.
+    function showEstimate(model as ScreenModel, estimate as Estimate, now as Number) as Void {
         var tier = Cycle.tierOf(estimate, now);
-        var ranOut = estimate.runOut != RUN_OUT_NONE;
         model.top = Glances.top(estimate, now);
         showSoc(model, estimate.soc, tier);
-        showWord(model, estimate.state, ranOut, tier);
-        if (ranOut && !model.alone) {
-            model.join = " at ";
-            model.rest = Format.clock(estimate.last.time, tzOffset, is24h);
-        } else {
-            var watts = estimate.watts;
-            model.rest = watts == null ? null : Format.watts(watts);
-        }
+        showWord(model, estimate.state, estimate.stopped, tier);
+        var watts = estimate.watts;
+        model.rest = watts == null ? null : Format.watts(watts);
         model.restColor = Palette.number(tier);
-        model.line2 = Glances.line2(estimate, tzOffset, is24h);
+        model.line2 = Glances.timeLeft(estimate);
         model.line2Color = Palette.number(tier);
     }
 
@@ -131,10 +124,10 @@ module Pages {
         model.ringColor = Palette.zone(soc, tier);
     }
 
-    function showWord(model as ScreenModel, state as State, ranOut as Boolean, tier as Tier) as Void {
+    function showWord(model as ScreenModel, state as State, stopped as Boolean, tier as Tier) as Void {
         model.word = Glances.word(state);
         model.wordColor = Palette.state(state, tier);
-        model.triangle = Glances.triangle(state, ranOut);
+        model.triangle = Glances.triangle(state, stopped);
         model.alone = Glances.alone(state);
     }
 

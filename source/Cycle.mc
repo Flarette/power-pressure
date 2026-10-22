@@ -4,13 +4,14 @@ import Toybox.Math;
 // Snapshots, the cycles they form, and the estimates projected from a cycle. The glance reads all of it,
 // so everything here is (:glance). Times are UTC seconds, passed in (D3).
 
-// The values are stored in cycle-<key> (D6): keep the members in this order.
+// The values are stored in cycle-<key> (D6): keep the members in this order, and add new ones last.
 (:glance)
 enum State {
     STATE_DISCHARGING,
     STATE_CHARGING,
     STATE_FULL,
-    STATE_DISCONNECTED
+    STATE_DISCONNECTED,
+    STATE_EMPTY
 }
 
 (:glance)
@@ -19,13 +20,6 @@ enum Tier {
     TIER_FULL_COLOR,
     TIER_MUTED,
     TIER_GRAY
-}
-
-(:glance)
-enum RunOut {
-    RUN_OUT_NONE,
-    RUN_OUT_EMPTY,
-    RUN_OUT_CAP
 }
 
 // One BLE session (R1), in the BMS's integer units (D2).
@@ -67,7 +61,7 @@ class Snapshot {
         }
         var fields = value as Array<Number>;
         // The estimate divides by the nominal capacity; State members run from their first value to their last.
-        if (fields[2] <= 0 || fields[6] < STATE_DISCHARGING || fields[6] > STATE_DISCONNECTED) {
+        if (fields[2] <= 0 || fields[6] < STATE_DISCHARGING || fields[6] > STATE_EMPTY) {
             return null;
         }
         return new Snapshot(fields[0], fields[1], fields[2], fields[3], fields[4], fields[5], fields[6] as State);
@@ -79,22 +73,20 @@ class Snapshot {
 class Estimate {
     var soc as Number;                 // displayed: 99 or more reads 100
     var state as State;
-    var watts as Number or Null;       // null for Full, Disconnected, and run-out
-    var timeLeft as Number or Null;    // s to empty or full; null for Full, Disconnected, run-out
-    var ratePerHour as Float or Null;  // % of nominal per hour, signed; null when hidden (R24)
-    var runOut as RunOut;
-    var runOutAt as Number or Null;    // UTC s of the projected empty time; RUN_OUT_EMPTY only
+    var watts as Number or Null;       // null for Full, Empty, Disconnected, and stopped
+    var timeLeft as Number or Null;    // s to empty or full; null as for watts
+    var ratePerHour as Float or Null;  // % of nominal per hour, signed; null as for watts (R24)
+    var stopped as Boolean;            // from 12 h after the last snapshot (R17, D32)
     var last as Snapshot;
 
     function initialize(soc as Number, state as State, watts as Number or Null, timeLeft as Number or Null,
-            ratePerHour as Float or Null, runOut as RunOut, runOutAt as Number or Null, last as Snapshot) {
+            ratePerHour as Float or Null, stopped as Boolean, last as Snapshot) {
         self.soc = soc;
         self.state = state;
         self.watts = watts;
         self.timeLeft = timeLeft;
         self.ratePerHour = ratePerHour;
-        self.runOut = runOut;
-        self.runOutAt = runOutAt;
+        self.stopped = stopped;
         self.last = last;
     }
 }
@@ -106,7 +98,7 @@ module Cycle {
     const DEAD_BAND = 50;
     // R18: the SoC from which a battery that isn't discharging is Full; R25: the displayed SoC that reads 100.
     const FULL_SOC = 99;
-    // R9 and R17: a longer gap starts a new cycle, and a projection runs out this long after its snapshot.
+    // R9: a longer gap starts a new cycle. R17 and D32: an estimate stops this long after its snapshot.
     const CAP = 12 * 3600;
     // R9: colors are full this long after the snapshot.
     const FRESH = 3600;
@@ -116,13 +108,17 @@ module Cycle {
     const MAX_SNAPSHOTS = 32;
 
     function stateOf(meanCurrent as Number, soc as Number) as State {
+        if (meanCurrent > DEAD_BAND) {
+            return soc >= FULL_SOC ? STATE_FULL : STATE_CHARGING;
+        }
+        // R34: 0% while not charging is Empty, even with a discharging current.
+        if (soc <= 0) {
+            return STATE_EMPTY;
+        }
         if (meanCurrent < -DEAD_BAND) {
             return STATE_DISCHARGING;
         }
-        if (soc >= FULL_SOC) {
-            return STATE_FULL;
-        }
-        return meanCurrent > DEAD_BAND ? STATE_CHARGING : STATE_DISCONNECTED;
+        return soc >= FULL_SOC ? STATE_FULL : STATE_DISCONNECTED;
     }
 
     // A new array: D7 appends to the same cycle again every 60 s, so the input never changes (D24).
@@ -159,8 +155,7 @@ module Cycle {
     }
 
     // Null for an empty cycle or a nominal capacity of 0 or less, as the projection divides by it (D25).
-    // A projection that reaches empty within the cap runs out there for good; otherwise it runs out past the
-    // cap (R17).
+    // The projection runs for 12 h at most, and from exactly 12 h it has stopped where it was (R17, D32).
     function estimate(cycle as Array<Snapshot>, now as Number) as Estimate or Null {
         if (cycle.size() == 0) {
             return null;
@@ -170,39 +165,37 @@ module Cycle {
             return null;
         }
         var elapsed = now - last.time;
+        var stopped = elapsed >= CAP;
+        if (stopped) {
+            elapsed = CAP;
+        }
         var state = last.state;
-        // Full and Disconnected project flat, and so does a rate of 0 or one against the state, which only a
-        // stored snapshot whose state disagrees with its current leaves (D25).
+        // Full, Empty, and Disconnected project flat, and so does a rate of 0 or one against the state, which only
+        // a stored snapshot whose state disagrees with its current leaves (D25).
         var flow = rate(cycle);
         if ((state == STATE_DISCHARGING && flow < 0) || (state == STATE_CHARGING && flow > 0)) {
-            // Seconds from the snapshot to empty or to the nominal capacity; a whole number, so runOutAt
-            // doesn't go through a Float, which can't hold a UTC time to the second.
+            // Whole seconds from the snapshot to empty or to the nominal capacity, as the time left counts them.
             var target = state == STATE_DISCHARGING ? 0 : last.nominal;
             var toEnd = Math.round((target - last.remaining) * 3600.0 / flow).toNumber();
-            if (state == STATE_DISCHARGING && toEnd <= CAP && elapsed >= toEnd) {
-                return ranOut(last, RUN_OUT_EMPTY, last.time + toEnd);
-            }
-            if (elapsed > CAP) {
-                return ranOut(last, RUN_OUT_CAP, null);
-            }
-            // Only a charge gets here at its end. R21: it's Full until the cap.
+            // R21 and R34: a projection that reached its end shows Empty or Full from then on.
             if (elapsed >= toEnd) {
-                return new Estimate(100, STATE_FULL, null, null, null, RUN_OUT_NONE, null, last);
+                return state == STATE_DISCHARGING
+                    ? new Estimate(0, STATE_EMPTY, null, null, null, stopped, last)
+                    : new Estimate(100, STATE_FULL, null, null, null, stopped, last);
             }
-            var soc = last.soc + flow * elapsed / 36.0 / last.nominal;
+            var soc = shown(last.soc + flow * elapsed / 36.0 / last.nominal);
+            if (stopped) {
+                return new Estimate(soc, state, null, null, null, true, last);
+            }
             var watts = Math.round(flow.abs() * last.voltage / 10000.0).toNumber();
-            return new Estimate(shown(soc), state, watts, toEnd - elapsed, flow * 100 / last.nominal, RUN_OUT_NONE,
-                null, last);
+            return new Estimate(soc, state, watts, toEnd - elapsed, flow * 100 / last.nominal, false, last);
         }
-        if (elapsed > CAP) {
-            return ranOut(last, RUN_OUT_CAP, null);
-        }
-        return new Estimate(shown(last.soc), state, null, null, null, RUN_OUT_NONE, null, last);
+        return new Estimate(shown(last.soc), state, null, null, null, stopped, last);
     }
 
-    // D23: gray once the estimate has run out, whenever that was; otherwise by the snapshot's age.
+    // D23: gray once the estimate has stopped, whatever its state; otherwise by the snapshot's age.
     function tierOf(estimate as Estimate, now as Number) as Tier {
-        if (estimate.runOut != RUN_OUT_NONE) {
+        if (estimate.stopped) {
             return TIER_GRAY;
         }
         return now - estimate.last.time < FRESH ? TIER_FULL_COLOR : TIER_MUTED;
@@ -222,11 +215,6 @@ module Cycle {
         var rise = (snapshot.remaining - last.remaining) * 100;
         return (snapshot.state == STATE_DISCHARGING && rise > snapshot.nominal)
             || (snapshot.state == STATE_CHARGING && -rise > snapshot.nominal);
-    }
-
-    // A run-out keeps the last snapshot's SoC and state (R17, D24).
-    function ranOut(last as Snapshot, runOut as RunOut, runOutAt as Number or Null) as Estimate {
-        return new Estimate(shown(last.soc), last.state, null, null, null, runOut, runOutAt, last);
     }
 
     // The displayed SoC: rounded, from 0 to 100, and 100 from 99 on (R25).

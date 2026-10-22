@@ -279,34 +279,18 @@ function s3P11ShowsAProjectedFullMutedAndAlone(logger as Logger) as Boolean {
     } as Dictionary<String, Object or Null>);
 }
 
-// R17: X2 ran out at 21:42.
+// R17: X6 stops at 20:00 with the word, no triangle, no watts, and no time left, all in gray.
 (:test)
-function s3P12ShowsTheProjectedEmptyTimeInGray(logger as Logger) as Boolean {
-    var model = ModelCases.onePage(STATUS_NOT_FOUND, null, null, [CycleCases.l()] as Array<Snapshot>,
-        CycleCases.at(0, 23, 0));
+function pageShowsAStoppedDischargeAsItsWordInGray(logger as Logger) as Boolean {
+    var model = ModelCases.onePage(STATUS_NOT_FOUND, null, null, [CycleCases.g()] as Array<Snapshot>,
+        CycleCases.at(0, 20, 0));
     return ModelCases.checkPage(logger, model, {
         "name" => null, "pages" => 1, "center" => null,
-        "top" => "Last seen 3 h ago", "liveDot" => false, "soc" => "12", "socColor" => ModelCases.GRAY,
-        "ringFill" => 12, "ringColor" => ModelCases.RING_GRAY,
-        "word" => "Discharging", "wordColor" => ModelCases.GRAY, "join" => " at ", "rest" => "20:00",
+        "top" => "Last seen 12 h ago", "liveDot" => false, "soc" => "29", "socColor" => ModelCases.GRAY,
+        "ringFill" => 29, "ringColor" => ModelCases.RING_GRAY,
+        "word" => "Discharging", "wordColor" => ModelCases.GRAY, "join" => " · ", "rest" => null,
         "restColor" => ModelCases.GRAY, "triangle" => TRIANGLE_NONE, "alone" => false,
-        "line2" => "Projected empty at 21:42", "line2Color" => ModelCases.GRAY,
-        "foot" => "BMS not found", "footColor" => ModelCases.LABEL, "footBold" => false,
-        "action" => "Tap to reconnect", "actionColor" => ModelCases.ACTION
-    } as Dictionary<String, Object or Null>);
-}
-
-// R17: 12 h 1 min after E.
-(:test)
-function s3P13ShowsNoEstimateAfter12hInGray(logger as Logger) as Boolean {
-    var model = ModelCases.onePage(STATUS_NOT_FOUND, null, null, CycleCases.cycleAfter(5), CycleCases.at(2, 0, 1));
-    return ModelCases.checkPage(logger, model, {
-        "name" => null, "pages" => 1, "center" => null,
-        "top" => "Last seen 12 h ago", "liveDot" => false, "soc" => "60", "socColor" => ModelCases.GRAY,
-        "ringFill" => 60, "ringColor" => ModelCases.RING_GRAY,
-        "word" => "Charging", "wordColor" => ModelCases.GRAY, "join" => " at ", "rest" => "12:00",
-        "restColor" => ModelCases.GRAY, "triangle" => TRIANGLE_NONE, "alone" => false,
-        "line2" => "No estimate after 12 h", "line2Color" => ModelCases.GRAY,
+        "line2" => null, "line2Color" => ModelCases.GRAY,
         "foot" => "BMS not found", "footColor" => ModelCases.LABEL, "footBold" => false,
         "action" => "Tap to reconnect", "actionColor" => ModelCases.ACTION
     } as Dictionary<String, Object or Null>);
@@ -385,17 +369,17 @@ function pageShowsNoDataYetForASavedBmsWithNoSnapshotWhenNotFound(logger as Logg
     return ModelCases.checkPage(logger, model, expected);
 }
 
-// D28 and R27: X4 runs out with the cap, and Disconnected stays alone.
+// R17 and R27: X4 stops at 12 h, and Disconnected stays alone.
 (:test)
-function pageShowsACappedDisconnectedAloneInGray(logger as Logger) as Boolean {
+function pageShowsAStoppedDisconnectedAloneInGray(logger as Logger) as Boolean {
     var m = CycleCases.snapshot(CycleCases.at(0, 9, 0), 8000, 64, 20, 2650);
-    var model = ModelCases.onePage(STATUS_NOT_FOUND, null, null, [m] as Array<Snapshot>, m.time + 12 * 3600 + 60);
+    var model = ModelCases.onePage(STATUS_NOT_FOUND, null, null, [m] as Array<Snapshot>, m.time + 12 * 3600);
     return ModelCases.checkPage(logger, model, {
         "name" => null, "pages" => 1, "center" => null,
         "top" => "Last seen 12 h ago", "liveDot" => false, "soc" => "64", "socColor" => ModelCases.GRAY,
         "ringFill" => 64, "ringColor" => ModelCases.RING_GRAY,
         "word" => "Disconnected", "wordColor" => ModelCases.GRAY, "alone" => true, "rest" => null,
-        "triangle" => TRIANGLE_NONE, "line2" => "No estimate after 12 h", "line2Color" => ModelCases.GRAY,
+        "triangle" => TRIANGLE_NONE, "line2" => null, "line2Color" => ModelCases.GRAY,
         "foot" => "BMS not found", "footColor" => ModelCases.LABEL, "footBold" => false,
         "action" => "Tap to reconnect", "actionColor" => ModelCases.ACTION
     } as Dictionary<String, Object or Null>);
