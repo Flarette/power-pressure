@@ -1219,6 +1219,8 @@ reported, below 60 kB.
 
 ### WP18: Complication and background service
 
+**Done** at `973bc45`, with fix `41f5be6`.
+
 **Scope:** `source/Complication.mc`, a `(:background)` service delegate,
 `resources/` for the complication and its SVG icon, the manifest's
 permissions and `minApiLevel`, `(:background)` annotations on the code the
@@ -1243,6 +1245,8 @@ draws, as the owner ruled.
 (`100%`), G5 (`0%`), and null for G6, G7, and G8.
 
 ### WP12: Release and README
+
+**Done** at `846ad82`; the Codex review is running.
 
 **Scope:** the `sideload` Makefile target, `README.md`, and
 `docs/watch-test.md`.
