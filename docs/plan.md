@@ -164,6 +164,7 @@ review.
 | D47 | The glance keeps S5's baselines but scales its x positions, widths, and font sizes by 0.825, so everything sits in the left 82.5%, inset 17.5% on the right like token-pressure's glance: title 18, SoC 26, rate 16, line 19, and age 17 px; the bar 162 px wide; x 7, 180, and 23. The 13 px triangle and the 12 px bar height stay. |
 | D48 | The glance's `empty` text (`No BMS yet`, `No data yet`) takes the line's place: x as the bar, the line's baseline, the line's size, regular, LABEL. |
 | D49 | The glance title is LABEL, as the BMS name is on the main page. |
+| D50 | The glance's rate must fit the 70 px between its x and the inset's edge: when the one-decimal text is wider, it drops the decimal (`+100%/h`); if that is still wider, it is cut with `...`. |
 
 ## Environment
 
@@ -1867,3 +1868,14 @@ rewrote the plan to match, in place:
   it, and the WP10 DEFERRED line about it goes.
 - **Q5, glance tests.** WP11 adds `source-mock/BatteryGlanceTest.mc` for
   the layout arithmetic and a draw of each S4 model off screen.
+
+### 22 October 2026, WP11 review
+
+- **WP11 landed at `f5883ab`.** The orchestrator compared G1 to G8 with
+  S4 field by field; all match. Peak glance memory 18.1 of 59.8 kB with a
+  2-snapshot cycle.
+- **Fixup (Codex and orchestrator agree), in a side lane while WP18 holds
+  the main checkout:** the rate fits its space by D50, with a test of a
+  three-digit rate; and the glance tests check the layout values the
+  glance draws with and what it draws after `onShow`, not literals and a
+  separately built model.
