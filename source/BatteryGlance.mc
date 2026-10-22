@@ -71,6 +71,16 @@ module GlanceLayout {
         return filled < BAR_HEIGHT ? BAR_HEIGHT : filled;
     }
 
+    // D50: the rate as Format.rate gives it if it fits in space, else without its decimal, as "+100%/h", else cut with
+    // "...".
+    function fitRate(rate as String, space as Number, measure as Method(text as String) as Number) as String {
+        var dot = rate.find(".");
+        if (dot != null && measure.invoke(rate) > space) {
+            rate = rate.substring(0, dot) + rate.substring(dot + 2, rate.length());
+        }
+        return Format.ellipsize(rate, space, measure);
+    }
+
     // A TRIANGLE_SIZE triangle with its left edge at left, centered on y middle, pointing up or down.
     function triangle(left as Number, middle as Number, up as Boolean) as Array<Point2D> {
         // Half an equilateral triangle's height, which is 0.87 of its side.
@@ -118,25 +128,28 @@ class BatteryGlance extends WatchUi.GlanceView {
             title = Format.ellipsize(title, GlanceLayout.right(width) - left,
                 new GlanceMeasure(dc, font(size), GlanceLayout.semibold(size)).method(:widthOf)
                 as Method(text as String) as Number);
-            text(dc, left, GlanceLayout.TITLE_BASELINE, title, size, true, Palette.LABEL);
+            drawText(dc, left, GlanceLayout.TITLE_BASELINE, title, size, true, Palette.LABEL);
         }
         // D48: the empty line takes the line's place, under the title or alone.
         var empty = model.empty;
         if (empty != null) {
-            text(dc, GlanceLayout.scaled(GlanceLayout.BAR_X, width), GlanceLayout.LINE_BASELINE, empty,
+            drawText(dc, GlanceLayout.scaled(GlanceLayout.BAR_X, width), GlanceLayout.LINE_BASELINE, empty,
                 GlanceLayout.scaled(GlanceLayout.LINE_SIZE, width), false, Palette.LABEL);
             return;
         }
         drawBar(dc, width, model.barFill, model.barColor);
         var soc = model.soc;
         if (soc != null) {
-            text(dc, GlanceLayout.scaled(GlanceLayout.SOC_X, width), GlanceLayout.SOC_BASELINE, soc,
+            drawText(dc, GlanceLayout.scaled(GlanceLayout.SOC_X, width), GlanceLayout.SOC_BASELINE, soc,
                 GlanceLayout.scaled(GlanceLayout.SOC_SIZE, width), true, model.socColor);
         }
         var rate = model.rate;
         if (rate != null) {
-            text(dc, GlanceLayout.scaled(GlanceLayout.RATE_X, width), GlanceLayout.RATE_BASELINE, rate,
-                GlanceLayout.scaled(GlanceLayout.RATE_SIZE, width), false, Palette.LABEL);
+            var left = GlanceLayout.scaled(GlanceLayout.RATE_X, width);
+            var size = GlanceLayout.scaled(GlanceLayout.RATE_SIZE, width);
+            rate = GlanceLayout.fitRate(rate, GlanceLayout.right(width) - left,
+                new GlanceMeasure(dc, font(size), 0).method(:widthOf) as Method(text as String) as Number);
+            drawText(dc, left, GlanceLayout.RATE_BASELINE, rate, size, false, Palette.LABEL);
         }
         var line = model.line;
         if (line != null) {
@@ -145,15 +158,15 @@ class BatteryGlance extends WatchUi.GlanceView {
             if (model.triangle != TRIANGLE_NONE) {
                 var font = font(size);
                 var middle = GlanceLayout.LINE_BASELINE - Graphics.getFontAscent(font) + dc.getFontHeight(font) / 2;
-                dc.setColor(model.triangleColor, Graphics.COLOR_TRANSPARENT);
-                dc.fillPolygon(GlanceLayout.triangle(left, middle, model.triangle == TRIANGLE_UP));
+                fillTriangle(dc, GlanceLayout.triangle(left, middle, model.triangle == TRIANGLE_UP),
+                    model.triangleColor);
                 left = GlanceLayout.scaled(GlanceLayout.LINE_X, width);
             }
-            text(dc, left, GlanceLayout.LINE_BASELINE, line, size, false, model.lineColor);
+            drawText(dc, left, GlanceLayout.LINE_BASELINE, line, size, false, model.lineColor);
         }
         var age = model.age;
         if (age != null) {
-            text(dc, GlanceLayout.scaled(GlanceLayout.AGE_X, width), GlanceLayout.AGE_BASELINE, age,
+            drawText(dc, GlanceLayout.scaled(GlanceLayout.AGE_X, width), GlanceLayout.AGE_BASELINE, age,
                 GlanceLayout.scaled(GlanceLayout.AGE_SIZE, width), false, Palette.LABEL);
         }
     }
@@ -162,19 +175,30 @@ class BatteryGlance extends WatchUi.GlanceView {
     private function drawBar(dc as Dc, width as Number, fill as Number, color as Number) as Void {
         var left = GlanceLayout.scaled(GlanceLayout.BAR_X, width);
         var barWidth = GlanceLayout.scaled(GlanceLayout.BAR_WIDTH, width);
-        dc.setColor(Palette.TRACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(left, GlanceLayout.BAR_Y, barWidth, GlanceLayout.BAR_HEIGHT, GlanceLayout.BAR_RADIUS);
+        fillBar(dc, left, barWidth, Palette.TRACK);
         var filled = GlanceLayout.barFill(barWidth, fill);
         if (filled > 0) {
-            dc.setColor(color, Graphics.COLOR_TRANSPARENT);
-            dc.fillRoundedRectangle(left, GlanceLayout.BAR_Y, filled, GlanceLayout.BAR_HEIGHT,
-                GlanceLayout.BAR_RADIUS);
+            fillBar(dc, left, filled, color);
         }
+    }
+
+    // The glance draws through drawText, fillBar, and fillTriangle alone, so a test can override them to record what
+    // it drew.
+
+    // A rounded bar width wide from left, at the bar's height.
+    protected function fillBar(dc as Dc, left as Number, width as Number, color as Number) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(left, GlanceLayout.BAR_Y, width, GlanceLayout.BAR_HEIGHT, GlanceLayout.BAR_RADIUS);
+    }
+
+    protected function fillTriangle(dc as Dc, points as Array<Point2D>, color as Number) as Void {
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(points);
     }
 
     // text from its left edge and baseline, as the mockup places it, at a scaled CSS size; semibold adds its passes
     // (D45).
-    private function text(dc as Dc, left as Number, baseline as Number, text as String, css as Number,
+    protected function drawText(dc as Dc, left as Number, baseline as Number, text as String, css as Number,
             semibold as Boolean, color as Number) as Void {
         var font = font(css);
         var top = baseline - Graphics.getFontAscent(font);
