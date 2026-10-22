@@ -1246,7 +1246,7 @@ draws, as the owner ruled.
 
 ### WP12: Release and README
 
-**Done** at `846ad82`; the Codex review is running.
+**Done** at `846ad82`, with fixes `e970e36` and `1454edf`.
 
 **Scope:** the `sideload` Makefile target, `README.md`, and
 `docs/watch-test.md`.
@@ -1914,3 +1914,16 @@ rewrote the plan to match, in place:
   session is never published, and a face keeps the last BMS's value until
   the next background event (R40). The app publishes any unpublished
   reading before it ends a session.
+
+### 22 October 2026, WP12 review and all WPs landed
+
+- **WP12 landed at `846ad82`.** Codex found checklist lines that
+  contradicted D39, D40, R14, R18, R34, D36, and D12, and a Glance Ultra
+  setup missing the custom-complication step; WP12 fixed them in
+  `e970e36`, and the orchestrator corrected the last two wordings in
+  `1454edf`.
+- **Every WP has landed.** `make test` passes 252 tests. Still open: the
+  owner's watch test (a release built from `41f5be6` is in `bin/release/`
+  and `bin/watch-test/`), the owner's answer on a count for a long
+  balancing list, and stages 4 to 7 (comment cleanup, external audit,
+  triage, finish).
