@@ -1927,3 +1927,20 @@ rewrote the plan to match, in place:
   and `bin/watch-test/`), the owner's answer on a count for a long
   balancing list, and stages 4 to 7 (comment cleanup, external audit,
   triage, finish).
+
+### 22 October 2026, comment cleanup (stage 4)
+
+- **The sweep landed as `56e0f23` and `471d06e`.** Comments that only
+  restated a ruling were cut to its ID; narration, field examples,
+  banners, and change-relative wording went. External constraints,
+  deviation markers, cross-file invariants, and one-line docs stayed. 33
+  tests were added to pin behavior that comments had described, each
+  shown to fail under a targeted mutation; `make test` passes 285 tests.
+  With `//` comments stripped, no file under `source/` changed.
+- **A false test comment.** One said the first launch with a current BMS
+  saved opens straight on the list. R33 opens the list only when nothing
+  is chosen, and the code does that, so the comment was wrong and is gone.
+- **A rationale the code no longer states:** the glance has no state word,
+  so its line carries the word wherever the page's word stands alone
+  (R27, D36). The glance tests for stopped and standalone states pin it.
+- **The external audit's prompt** is `docs/audit-prompt.md`.
