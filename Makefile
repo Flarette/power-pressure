@@ -22,7 +22,7 @@ define compile
 	@if grep -q WARNING $(2).log; then echo "error: compiler warnings in $(2).log" >&2; exit 1; fi
 endef
 
-.PHONY: build build-mock test sim sim-scenario simulator screenshot
+.PHONY: build build-mock test test-run sim sim-scenario simulator screenshot
 
 build:
 	$(call compile,monkey.jungle,$(APP_PRG),)
@@ -30,8 +30,12 @@ build:
 build-mock:
 	$(call compile,monkey.jungle;mock.jungle,$(MOCK_PRG),)
 
+# One simulator serves every checkout, so test runs take turns; lockf waits up to 15 min for the last one.
 test:
 	$(call compile,monkey.jungle;mock.jungle,$(TEST_PRG),--unit-test)
+	@/usr/bin/lockf -k -t 900 /tmp/power-pressure-sim.lock $(MAKE) --no-print-directory test-run
+
+test-run:
 	@$(MAKE) --no-print-directory simulator
 	@"$(BIN)/monkeydo" $(TEST_PRG) $(DEVICE) -t > bin/test.log 2>&1 & pid=$$!; \
 	for i in $$(seq 1 $(TEST_TIMEOUT)); do kill -0 $$pid 2> /dev/null || break; sleep 1; done; \
