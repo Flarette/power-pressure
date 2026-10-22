@@ -1137,8 +1137,8 @@ with the scan on; `listWaited` at 10 s; a protection bit passing through
 
 ### WP9: Mock link and scenarios
 
-**Done** in the lane `lane/wp9` and cherry-picked onto `v1` as `d4c7ed7`;
-a test fixup follows.
+**Done** in the lane `lane/wp9` and cherry-picked onto `v1` as `d4c7ed7`,
+with fix `2fc48fd`.
 
 **Scope:** `source-mock/MockLink.mc` `(:mock)`, `resources-mock/`
 scenarios and `jsonData.xml`, the mock app's link factory, and the
@@ -1169,8 +1169,13 @@ page, and on the main page closes the app; in the list, a tap on a row
 chooses, START rescans, swipes scroll, and BACK returns. Taps on the pages
 do nothing; behavior callbacks return false so `onTap` and `onKey` act
 (probe question 3). With nothing chosen, the app opens on the list.
-`onActive` calls `session.resume()`, `onInactive` `session.suspend()`, and
-`onStop` `session.close()` (R28). The timer follows D3.
+`onActive` calls `session.resume()`, or `session.openList()` when the list
+is on screen, since `suspend` closes the list; `onInactive` calls
+`session.suspend()`, and `onStop` `session.close()` (R28). The timer
+follows D3, with `SystemClock` as the session's clock. Only the list
+view's drawing calls `listEntries()`, and a tap's row index refers to the
+order that draw showed (D43). The live build's `makeLink()`, returning a
+`BleLink`, sits in `App.mc` beside WP9's mock one.
 
 **Acceptance:** a screenshot of every S3 scenario, compared by the
 orchestrator with the mockup; no text clipped by the round screen. Then the
@@ -1768,3 +1773,15 @@ rewrote the plan to match, in place:
   deadline waits for the latest requested state, from when the request
   reaches the watch; one connect per search; `choose(row)` indexes the
   order the last `listEntries()` returned; the live `Clock` is WP10's.
+
+### 22 October 2026, WP8 landed and its notes for WP10
+
+- **WP8 landed at `bdfecfc`**; the Codex review is running. WP9's test
+  fixup landed as `2fc48fd`; a scan-state confirmation already pending at
+  `release()` still arrives, as with `BleLink`. `make test` passes 204
+  tests.
+- **Two of WP8's notes are WP10's rules**, now in its entry: `onActive`
+  calls `openList` instead of `resume` when the list is on screen, because
+  `suspend` closes the list; and only the list view's drawing calls
+  `listEntries()`, so a tap indexes the order that was drawn. WP10 also
+  constructs WP8's `SystemClock` and adds the live `makeLink()`.
