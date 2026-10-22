@@ -279,8 +279,8 @@ class MockScenario {
 
 // Replays a scenario as BleLink behaves (D21): it holds a scan and a connect until the registration, reports a BMS
 // only while a scan is wanted and the BMS isn't connected, answers only R26's request, in chunks of at most 20 bytes
-// (probe Q6), and after release() calls back for nothing but the scan-state change. With timed false, nothing runs
-// until the caller calls run(), as unit tests can't wait for a Timer.
+// (probe Q6), and after release() calls back only for scan-state changes and a registration still pending, as BleLink
+// can. With timed false, nothing runs until the caller calls run(), as unit tests can't wait for a Timer.
 (:mock)
 class MockLink {
 

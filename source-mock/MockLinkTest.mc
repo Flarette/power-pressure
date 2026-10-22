@@ -46,23 +46,35 @@ module MockCases {
         link.run(60000);
         return listener;
     }
+
+    // Runs link to just before due, where listener has heard nothing new, then to due, where it has heard event alone.
+    function arrives(logger as Logger, link as MockLink, listener as RecordingListener, due as Number,
+            event as String) as Boolean {
+        var before = listener.events.size();
+        link.run(due - 1);
+        if (listener.events.size() != before) {
+            logger.error("before " + due + " ms, expected nothing new after " + before + " events: " + listener.text());
+            return false;
+        }
+        link.run(due);
+        if (listener.events.size() != before + 1) {
+            logger.error("at " + due + " ms, expected <" + event + "> alone after " + before + " events: "
+                + listener.text());
+            return false;
+        }
+        return CycleCases.equal(logger, listener.events[before], event);
+    }
 }
 
-// Acts as the session does (R13): connects to the first BMS found, stops the scan once connected, and sends the next
-// request when a frame completes. It records what the link hands it, and a frame as the sizes of its chunks.
+// Records every callback the link makes, a frame as the sizes of its chunks, and does nothing else.
 (:test)
-class ReplayListener {
-    var link as MockLink;
+class RecordingListener {
     var events as Array<String> = [] as Array<String>;
     var frames as Array<ByteArray> = [] as Array<ByteArray>;
     private var buffer as FrameBuffer = new FrameBuffer();
     private var chunks as String = "";
-    private var requests as Number;
-    private var connecting as Boolean = false;
 
-    function initialize(link as MockLink, requests as Number) {
-        self.link = link;
-        self.requests = requests;
+    function initialize() {
     }
 
     // "a; b; c"
@@ -79,25 +91,19 @@ class ReplayListener {
     }
 
     function onScanState(scanning as Boolean, ok as Boolean) as Void {
+        events.add("scan " + scanning + " " + ok);
     }
 
     function onFound(name as String or Null, rssi as Number, handle as Handle) as Void {
-        if (!connecting) {
-            connecting = true;
-            events.add("found " + name + " " + rssi);
-            link.connect(handle);
-        }
+        events.add("found " + name + " " + rssi);
     }
 
     function onConnected() as Void {
         events.add("connected");
-        link.scan(false);
-        link.enableNotifications();
     }
 
     function onReady() as Void {
         events.add("ready");
-        request();
     }
 
     function onChunk(bytes as ByteArray) as Void {
@@ -107,12 +113,57 @@ class ReplayListener {
             frames.add(frame);
             events.add("frame " + chunks);
             chunks = "";
-            request();
         }
     }
 
     function onDisconnected() as Void {
         events.add("disconnected");
+    }
+}
+
+// Acts as the session does (R13): connects to the first BMS found, stops the scan once connected, and sends the next
+// request when a frame completes. It records only the first BMS found per connection.
+(:test)
+class ReplayListener extends RecordingListener {
+    var link as MockLink;
+    private var requests as Number;
+    private var connecting as Boolean = false;
+
+    function initialize(link as MockLink, requests as Number) {
+        RecordingListener.initialize();
+        self.link = link;
+        self.requests = requests;
+    }
+
+    function onFound(name as String or Null, rssi as Number, handle as Handle) as Void {
+        if (!connecting) {
+            connecting = true;
+            RecordingListener.onFound(name, rssi, handle);
+            link.connect(handle);
+        }
+    }
+
+    function onConnected() as Void {
+        RecordingListener.onConnected();
+        link.scan(false);
+        link.enableNotifications();
+    }
+
+    function onReady() as Void {
+        RecordingListener.onReady();
+        request();
+    }
+
+    function onChunk(bytes as ByteArray) as Void {
+        var count = frames.size();
+        RecordingListener.onChunk(bytes);
+        if (frames.size() > count) {
+            request();
+        }
+    }
+
+    function onDisconnected() as Void {
+        RecordingListener.onDisconnected();
         connecting = false;
     }
 
@@ -121,6 +172,23 @@ class ReplayListener {
             requests--;
             link.write(Jbd.REQUEST_BASIC);
         }
+    }
+}
+
+// On hearing of the registration, turns the scan off and connects to a BMS that isn't there.
+(:test)
+class OverridingListener extends RecordingListener {
+    var link as MockLink;
+
+    function initialize(link as MockLink) {
+        RecordingListener.initialize();
+        self.link = link;
+    }
+
+    function onRegistered(ok as Boolean) as Void {
+        RecordingListener.onRegistered(ok);
+        link.scan(false);
+        link.connect("nowhere");
     }
 }
 
@@ -211,8 +279,8 @@ function mockReplayHandsTheFoundBmsAndFramesInOrder(logger as Logger) as Boolean
         return false;
     }
     var listener = MockCases.replay(scenario, 3);
-    var ok = CycleCases.equal(logger, listener.text(), "registered true; found " + MockCases.NAME
-        + " -58; connected; ready; frame 20+20+5; frame 20+20+5; frame 20+20+5");
+    var ok = CycleCases.equal(logger, listener.text(), "registered true; scan true true; found " + MockCases.NAME
+        + " -58; connected; ready; scan false true; frame 20+20+5; frame 20+20+5; frame 20+20+5");
     if (!CycleCases.equal(logger, listener.frames.size(), 3)) {
         return false;
     }
@@ -245,8 +313,8 @@ function mockReplayAnswersFramesInTheirOrder(logger as Logger) as Boolean {
     scenario.frames = [p2.frames[0], p3.frames[0]] as Array<ByteArray>;
     scenario.then = MockScenario.DROP;
     var listener = MockCases.replay(scenario, 5);
-    var ok = CycleCases.equal(logger, listener.text(), "registered true; found " + MockCases.NAME
-        + " -58; connected; ready; frame 20+20+5; frame 20+20+5; disconnected");
+    var ok = CycleCases.equal(logger, listener.text(), "registered true; scan true true; found " + MockCases.NAME
+        + " -58; connected; ready; scan false true; frame 20+20+5; frame 20+20+5; disconnected");
     if (!CycleCases.equal(logger, listener.frames.size(), 2)) {
         return false;
     }
@@ -254,14 +322,15 @@ function mockReplayAnswersFramesInTheirOrder(logger as Logger) as Boolean {
     return JbdFrames.sameBytes(logger, listener.frames[1], p3.frames[0]) && ok;
 }
 
-// P7 stops answering; P8 drops and stays out of range, so a new scan finds nothing; P15's registration never comes.
+// P7 stops answering, so a BMS that stays connected isn't found again; P8 drops and stays out of range, so a new scan
+// finds nothing.
 (:test)
 function mockReplayEndsAsTheRowsNeed(logger as Logger) as Boolean {
-    var start = "registered true; found " + MockCases.NAME + " -58; connected; ready; frame 20+20+5";
+    var start = "registered true; scan true true; found " + MockCases.NAME
+        + " -58; connected; ready; scan false true; frame 20+20+5";
     var cases = [
-        [MockCases.P7, start],
-        [MockCases.P8, start + "; disconnected"],
-        [MockCases.P15, ""]
+        [MockCases.P7, start + "; scan true true"],
+        [MockCases.P8, start + "; disconnected; scan true true"]
     ] as Array<[Number, String]>;
     var ok = true;
     for (var i = 0; i < cases.size(); i++) {
@@ -276,6 +345,156 @@ function mockReplayEndsAsTheRowsNeed(logger as Logger) as Boolean {
         ok = CycleCases.equal(logger, listener.text(), cases[i][1]) && ok;
     }
     return ok;
+}
+
+// WP13's BleLink order, which R32's detection relies on: a scan and a connect asked for before the registration start
+// once it's confirmed, timed from it, and the listener hears of the registration after they've started.
+(:test)
+function mockReplayHoldsAScanAndAConnectUntilTheRegistration(logger as Logger) as Boolean {
+    var scenario = MockCases.load(logger, MockCases.P2);
+    if (scenario == null) {
+        return false;
+    }
+    var link = new MockLink(scenario, false);
+    var listener = new RecordingListener();
+    link.setListener(listener);
+    link.scan(true);
+    link.connect("l8s");
+    var registered = scenario.delay("register");
+    var ok = MockCases.arrives(logger, link, listener, registered, "registered true");
+    ok = MockCases.arrives(logger, link, listener, registered + scenario.delay("scan"), "scan true true") && ok;
+    ok = MockCases.arrives(logger, link, listener, registered + scenario.delay("found"),
+        "found " + MockCases.NAME + " -58") && ok;
+    ok = MockCases.arrives(logger, link, listener, registered + scenario.delay("connect"), "connected") && ok;
+
+    // Had the listener heard first, the held scan would start after its scan(false) and never confirm on, and the held
+    // connect would replace its own.
+    var overridden = new MockLink(scenario, false);
+    var overriding = new OverridingListener(overridden);
+    overridden.setListener(overriding);
+    overridden.scan(true);
+    overridden.connect("l8s");
+    overridden.run(60000);
+    return CycleCases.equal(logger, overriding.text(), "registered true; scan true true; scan false true") && ok;
+}
+
+// R32 counts on a confirmation for each scan-state change: one each, after the scan delay.
+(:test)
+function mockScanStateChangesConfirmOnceAfterTheirDelay(logger as Logger) as Boolean {
+    var scenario = new MockScenario();
+    var link = new MockLink(scenario, false);
+    var listener = new RecordingListener();
+    link.setListener(listener);
+    var at = scenario.delay("register");
+    var ok = MockCases.arrives(logger, link, listener, at, "registered true");
+    link.scan(true);
+    at += scenario.delay("scan");
+    ok = MockCases.arrives(logger, link, listener, at, "scan true true") && ok;
+    link.scan(false);
+    at += scenario.delay("scan");
+    ok = MockCases.arrives(logger, link, listener, at, "scan false true") && ok;
+    link.run(at + 60000);
+    return CycleCases.equal(logger, listener.text(), "registered true; scan true true; scan false true") && ok;
+}
+
+// P15 (R32): the registration never comes, so neither does a scan-state confirmation, whatever the listener asks for.
+(:test)
+function mockSuppressedRegistrationConfirmsNothing(logger as Logger) as Boolean {
+    var scenario = MockCases.load(logger, MockCases.P15);
+    if (scenario == null) {
+        return false;
+    }
+    var link = new MockLink(scenario, false);
+    var listener = new RecordingListener();
+    link.setListener(listener);
+    link.scan(true);
+    link.connect("l8s");
+    link.run(60000);
+    link.scan(false);
+    link.run(120000);
+    return CycleCases.equal(logger, listener.text(), "");
+}
+
+// release() drops a held scan and connect, a connect under way, and a reply on its way; a registration still pending
+// comes afterwards, and a registered link confirms the scan going off, as BleLink does.
+(:test)
+function mockReleaseCancelsWhatIsPending(logger as Logger) as Boolean {
+    var scenario = MockCases.load(logger, MockCases.P2);
+    if (scenario == null) {
+        return false;
+    }
+    var registered = scenario.delay("register");
+    var found = registered + scenario.delay("found");
+    var start = "registered true; scan true true; found " + MockCases.NAME + " -58";
+
+    var held = new MockLink(scenario, false);
+    var heldListener = new RecordingListener();
+    held.setListener(heldListener);
+    held.scan(true);
+    held.connect("l8s");
+    held.release();
+    held.run(60000);
+    var ok = CycleCases.equal(logger, heldListener.text(), "registered true");
+
+    var connecting = new MockLink(scenario, false);
+    var connectingListener = new RecordingListener();
+    connecting.setListener(connectingListener);
+    connecting.scan(true);
+    connecting.run(found);
+    connecting.connect("l8s");
+    connecting.release();
+    connecting.run(60000);
+    ok = CycleCases.equal(logger, connectingListener.text(), start + "; scan false true") && ok;
+
+    var replying = new MockLink(scenario, false);
+    var replyingListener = new RecordingListener();
+    replying.setListener(replyingListener);
+    replying.scan(true);
+    replying.run(found);
+    replying.scan(false);
+    replying.connect("l8s");
+    var ready = found + scenario.delay("connect") + scenario.delay("ready");
+    replying.run(found + scenario.delay("connect"));
+    replying.enableNotifications();
+    replying.run(ready);
+    replying.write(Jbd.REQUEST_BASIC);
+    replying.release();
+    replying.run(60000);
+    return CycleCases.equal(logger, replyingListener.text(),
+        start + "; scan false true; connected; ready; scan false true") && ok;
+}
+
+// Every event waits its whole delay: run to a millisecond before, it hasn't come, and run to the delay, it has.
+(:test)
+function mockReplayDeliversNoEventBeforeItsDelay(logger as Logger) as Boolean {
+    var scenario = MockCases.load(logger, MockCases.P2);
+    if (scenario == null) {
+        return false;
+    }
+    var link = new MockLink(scenario, false);
+    var listener = new RecordingListener();
+    link.setListener(listener);
+    link.scan(true);
+    var registered = scenario.delay("register");
+    var ok = MockCases.arrives(logger, link, listener, registered, "registered true");
+    ok = MockCases.arrives(logger, link, listener, registered + scenario.delay("scan"), "scan true true") && ok;
+    var at = registered + scenario.delay("found");
+    var found = "found " + MockCases.NAME + " -58";
+    ok = MockCases.arrives(logger, link, listener, at, found) && ok;
+    at += MockLink.ADVERTISE_MS;
+    ok = MockCases.arrives(logger, link, listener, at, found) && ok;
+    link.scan(false);
+    at += scenario.delay("scan");
+    ok = MockCases.arrives(logger, link, listener, at, "scan false true") && ok;
+    link.connect("l8s");
+    at += scenario.delay("connect");
+    ok = MockCases.arrives(logger, link, listener, at, "connected") && ok;
+    link.enableNotifications();
+    at += scenario.delay("ready");
+    ok = MockCases.arrives(logger, link, listener, at, "ready") && ok;
+    link.write(Jbd.REQUEST_BASIC);
+    at += scenario.delay("reply");
+    return MockCases.arrives(logger, link, listener, at, "frame 20+20+5") && ok;
 }
 
 // Seeds go through BmsStore in the scenario's order, most recently used first with the first current, at offsets from
