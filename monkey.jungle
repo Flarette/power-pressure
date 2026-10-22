@@ -2,4 +2,4 @@ project.manifest = manifest.xml
 
 base.sourcePath = source
 base.resourcePath = resources
-base.excludeAnnotations = mock;probe
+base.excludeAnnotations = mock

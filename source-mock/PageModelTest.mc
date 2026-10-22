@@ -28,7 +28,8 @@ module ModelCases {
 
     // A reading of S2's battery with no protection bit and both outputs on.
     function reading(voltage as Number, current as Number, remaining as Number, soc as Number) as Reading {
-        return new Reading(voltage, current, remaining, CycleCases.NOMINAL, soc, 0, true, true);
+        return new Reading(voltage, current, remaining, CycleCases.NOMINAL, soc, 0, true, true, 0, 0, 0,
+            [] as Array<Number>);
     }
 
     // Pages.page for one saved BMS, whose name the page must not show (R14).
@@ -315,7 +316,7 @@ function s3P13ShowsNoEstimateAfter12hInGray(logger as Logger) as Boolean {
 (:test)
 function s3P14ShowsAProtectionAndTheOutputOffWhileLive(logger as Logger) as Boolean {
     var live = CycleCases.snapshot(CycleCases.at(0, 9, 0), 250, 2, 0, 2510);
-    var reading = new Reading(2510, 0, 250, CycleCases.NOMINAL, 2, 0x02, true, false);
+    var reading = new Reading(2510, 0, 250, CycleCases.NOMINAL, 2, 0x02, true, false, 0, 0, 0, [] as Array<Number>);
     return ModelCases.checkPage(logger, ModelCases.livePage(reading, live), {
         "name" => null, "pages" => 1, "center" => null,
         "top" => "Live", "liveDot" => true, "soc" => "2", "socColor" => ModelCases.WHITE,
@@ -348,7 +349,8 @@ function pageNamesTheLowestSetProtectionBit(logger as Logger) as Boolean {
     var live = CycleCases.snapshot(CycleCases.at(0, 9, 0), 8000, 64, 0, 2640);
     var ok = true;
     for (var bit = 0; bit < labels.size(); bit++) {
-        var reading = new Reading(2640, 0, 8000, CycleCases.NOMINAL, 64, (1 << bit) | (1 << 12), true, true);
+        var reading = new Reading(2640, 0, 8000, CycleCases.NOMINAL, 64, (1 << bit) | (1 << 12), true, true, 0, 0, 0,
+            [] as Array<Number>);
         var model = ModelCases.livePage(reading, live);
         if (!labels[bit].equals(model.foot) || model.footColor != ModelCases.ALERT || !model.footBold
                 || model.action != null) {
@@ -412,7 +414,8 @@ function pageShowsAnOutputOffAloneAsABoldAlert(logger as Logger) as Boolean {
     var ok = true;
     for (var i = 0; i < cases.size(); i++) {
         var row = cases[i];
-        var model = ModelCases.livePage(new Reading(2640, 0, 8000, CycleCases.NOMINAL, 64, 0, row[0], row[1]), live);
+        var model = ModelCases.livePage(new Reading(2640, 0, 8000, CycleCases.NOMINAL, 64, 0, row[0], row[1], 0, 0, 0,
+            [] as Array<Number>), live);
         if (!ModelCases.checkPage(logger, model, {
             "foot" => row[2], "footColor" => ModelCases.ALERT, "footBold" => true, "action" => null
         } as Dictionary<String, Object or Null>)) {
@@ -437,7 +440,7 @@ function pageKeepsTheLiveSnapshotAfterTheConnectionIsLost(logger as Logger) as B
 function pageTakesEachLiveValueFromItsSource(logger as Logger) as Boolean {
     var a = new Snapshot(0, 4612, 12500, 37, -754, 2608, STATE_DISCHARGING);
     var b = new Snapshot(14280, 3612, 12500, 29, -210, 2595, STATE_DISCHARGING);
-    var reading = new Reading(2595, 200, 3612, 12500, 29, 0, true, true);
+    var reading = new Reading(2595, 200, 3612, 12500, 29, 0, true, true, 0, 0, 0, [] as Array<Number>);
     var model = Pages.page(STATUS_LIVE, reading, b, [a] as Array<Snapshot>, 14280, 0, true, null, 1, 0);
     return ModelCases.checkPage(logger, model, {
         // Not Charging, from the reading's +200.

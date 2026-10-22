@@ -9,6 +9,7 @@ typedef Handle as BluetoothLowEnergy.ScanResult or String;
 typedef Link as interface {
     function setListener(listener as LinkListener) as Void;
     function scan(on as Boolean) as Void;
+    // pairDevice on a fresh scan result; the scan keeps running (R13).
     function connect(handle as Handle) as Void;
     function enableNotifications() as Void;      // writes the CCCD on FF01
     function write(bytes as ByteArray) as Void;  // to FF02, without response
@@ -16,8 +17,9 @@ typedef Link as interface {
 };
 
 typedef LinkListener as interface {
-    // key is the rebuilt, confirmed address, or null.
-    function onFound(key as String or Null, name as String or Null, handle as Handle) as Void;
+    function onRegistered(ok as Boolean) as Void;  // profile registration confirmed
+    function onScanState(scanning as Boolean, ok as Boolean) as Void;  // setScanState confirmed
+    function onFound(name as String or Null, rssi as Number, handle as Handle) as Void;
     function onConnected() as Void;
     function onReady() as Void;                  // the CCCD write finished
     function onChunk(bytes as ByteArray) as Void;

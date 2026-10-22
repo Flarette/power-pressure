@@ -8,7 +8,6 @@ DEVICE := venu3
 APP_PRG := bin/power-pressure.prg
 MOCK_PRG := bin/power-pressure-mock.prg
 TEST_PRG := bin/power-pressure-test.prg
-PROBE_PRG := bin/power-pressure-probe.prg
 TEST_TIMEOUT := 60
 SIM_APPS = $$TMPDIR/com.garmin.connectiq/GARMIN/APPS
 # The simulator files settings and Storage under the first prg name it ran for the app id:
@@ -23,7 +22,7 @@ define compile
 	@if grep -q WARNING $(2).log; then echo "error: compiler warnings in $(2).log" >&2; exit 1; fi
 endef
 
-.PHONY: build build-mock test probe sim sim-scenario simulator screenshot
+.PHONY: build build-mock test sim sim-scenario simulator screenshot
 
 build:
 	$(call compile,monkey.jungle,$(APP_PRG),)
@@ -45,10 +44,6 @@ test:
 	if [ -z "$$summary" ]; then echo "error: no test summary" >&2; exit 1; fi; \
 	if [[ "$$summary" == passed=0,* ]]; then echo "error: no tests ran" >&2; exit 1; fi; \
 	if [[ "$$summary" != *"failed=0, errors=0" ]]; then echo "error: $$summary" >&2; exit 1; fi
-
-# The probe app (D10), which measures the watch facts in docs/probe.md. Never shipped.
-probe:
-	$(call compile,monkey.jungle;probe.jungle,$(PROBE_PRG),)
 
 sim: $(if $(SCENARIO),sim-scenario,build-mock) simulator
 	"$(BIN)/monkeydo" $(MOCK_PRG) $(DEVICE)

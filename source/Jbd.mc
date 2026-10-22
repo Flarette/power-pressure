@@ -38,35 +38,34 @@ module Jbd {
     }
 
     // A complete 0x03 frame: DD 03 status length payload checksumHi checksumLo 77.
-    // Null for another command, a status other than 0, or a payload shorter than 23 bytes.
+    // Null for another command, a status other than 0, or a payload shorter than 23 bytes plus 2 per temperature.
     function decodeBasic(frame as ByteArray) as Reading or Null {
         if (!isFrame(frame) || frame[1] != BASIC || frame[2] != 0 || frame[3] < MIN_BASIC_PAYLOAD) {
             return null;
         }
         // Big-endian payload offsets from frame[4]: 0 voltage, 2 current, 4 remaining, 6 nominal,
-        // 8 cycles, 10 production date, 16 protection, 18 software version, 19 SoC, 20 outputs,
-        // 21 cell count, 22 sensor count N, 23 N temperatures.
+        // 8 cycles, 10 production date, 12 balancing for cells 1 to 16, 14 for cells 17 to 32, 16 protection,
+        // 18 software version, 19 SoC, 20 outputs, 21 cell count, 22 sensor count N, 23 N temperatures.
+        // Bytes after the temperatures are ignored.
+        var sensors = frame[26];
+        if (frame[3] < MIN_BASIC_PAYLOAD + 2 * sensors) {
+            return null;
+        }
+        // The BMS sends 0.1 K; the Reading holds 0.1 °C.
+        var temperatures = [] as Array<Number>;
+        for (var i = 0; i < sensors; i++) {
+            temperatures.add(uint16(frame, 27 + 2 * i) - 2731);
+        }
         var current = uint16(frame, 6);
         if (current >= 0x8000) {
             current -= 0x10000;
         }
         var outputs = frame[24];
+        // Cell 32 is the sign bit.
+        var balancing = uint16(frame, 16) | (uint16(frame, 18) << 16);
         return new Reading(uint16(frame, 4), current, uint16(frame, 8), uint16(frame, 10), frame[23],
-            uint16(frame, 20) & 0x1FFF, (outputs & 0x01) != 0, (outputs & 0x02) != 0);
-    }
-
-    // "A4:C1:37:AA:BB:CC" from company ID 0xBBCC and data [0xAA, 0x37, 0xC1, 0xA4]b: the advertisement
-    // carries the address with its bytes reversed (R12).
-    function addressFrom(companyId as Number, data as ByteArray) as String or Null {
-        if (data.size() != 4) {
-            return null;
-        }
-        var bytes = [data[3], data[2], data[1], data[0], (companyId >> 8) & 0xFF, companyId & 0xFF] as Array<Number>;
-        var address = bytes[0].format("%02X");
-        for (var i = 1; i < bytes.size(); i++) {
-            address += ":" + bytes[i].format("%02X");
-        }
-        return address;
+            uint16(frame, 20) & 0x1FFF, (outputs & 0x01) != 0, (outputs & 0x02) != 0, uint16(frame, 12), balancing,
+            frame[25], temperatures);
     }
 
     function uint16(bytes as ByteArray, at as Number) as Number {
@@ -125,9 +124,14 @@ class Reading {
     var protection as Number;  // bits 0 to 12 of the protection field
     var chargeOn as Boolean;
     var dischargeOn as Boolean;
+    var cycles as Number;
+    var balancing as Number;   // bit 0 is cell 1, cells 1 to 32
+    var cells as Number;       // cell count
+    var temperatures as Array<Number>;  // 0.1 °C, in sensor order
 
     function initialize(voltage as Number, current as Number, remaining as Number, nominal as Number, soc as Number,
-            protection as Number, chargeOn as Boolean, dischargeOn as Boolean) {
+            protection as Number, chargeOn as Boolean, dischargeOn as Boolean, cycles as Number, balancing as Number,
+            cells as Number, temperatures as Array<Number>) {
         self.voltage = voltage;
         self.current = current;
         self.remaining = remaining;
@@ -136,5 +140,9 @@ class Reading {
         self.protection = protection;
         self.chargeOn = chargeOn;
         self.dischargeOn = dischargeOn;
+        self.cycles = cycles;
+        self.balancing = balancing;
+        self.cells = cells;
+        self.temperatures = temperatures;
     }
 }

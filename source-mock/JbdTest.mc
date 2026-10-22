@@ -35,6 +35,31 @@ module JbdFrames {
         0x00, 0x00, 0x20, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x48,
         0x03, 0x0F, 0xFD, 0x14, 0x77
     ]b;
+    // DOCUMENT one byte short of its 2 temperatures: a 26-byte payload, which still holds the sensor count.
+    const SHORT_OF_TEMPERATURES = [
+        0xDD, 0x03, 0x00, 0x1A, 0x17, 0x00, 0x00, 0x00, 0x02, 0xD0, 0x03, 0xE8,
+        0x00, 0x00, 0x20, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x48,
+        0x03, 0x0F, 0x02, 0x0B, 0x76, 0x0B, 0xFC, 0x82, 0x77
+    ]b;
+    // DOCUMENT with balancing words 0x0014 (cells 1 to 16) and 0x0001 (cells 17 to 32).
+    const BALANCING = [
+        0xDD, 0x03, 0x00, 0x1B, 0x17, 0x00, 0x00, 0x00, 0x02, 0xD0, 0x03, 0xE8,
+        0x00, 0x00, 0x20, 0x78, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x10, 0x48,
+        0x03, 0x0F, 0x02, 0x0B, 0x76, 0x0B, 0x82, 0xFB, 0xEA, 0x77
+    ]b;
+    // DOCUMENT with a first temperature of 2679, -5.2 °C.
+    const BELOW_ZERO = [
+        0xDD, 0x03, 0x00, 0x1B, 0x17, 0x00, 0x00, 0x00, 0x02, 0xD0, 0x03, 0xE8,
+        0x00, 0x00, 0x20, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x48,
+        0x03, 0x0F, 0x02, 0x0A, 0x77, 0x0B, 0x82, 0xFB, 0xFF, 0x77
+    ]b;
+    // A 38-byte payload, the length this BMS sends: 42 cycles, 8 cells, 3 temperatures, and 9 bytes after them.
+    const REPLY = [
+        0xDD, 0x03, 0x00, 0x26, 0x0A, 0x30, 0xFD, 0x0E, 0x27, 0x38, 0x36, 0xB0,
+        0x00, 0x2A, 0x20, 0x78, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x48,
+        0x03, 0x08, 0x03, 0x0C, 0x10, 0x0B, 0xF9, 0x0B, 0xFC, 0x01, 0x02, 0x03,
+        0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0xF9, 0xD4, 0x77
+    ]b;
     // DOCUMENT padded with 30 zero payload bytes to 64 bytes, the longest frame FrameBuffer keeps.
     const LONGEST = [
         0xDD, 0x03, 0x00, 0x39, 0x17, 0x00, 0x00, 0x00, 0x02, 0xD0, 0x03, 0xE8,
@@ -121,6 +146,19 @@ module JbdFrames {
         ok = equal(logger, reading.chargeOn, true) && ok;
         return equal(logger, reading.dischargeOn, true) && ok;
     }
+
+    // D34's fields; the temperatures compare as text, such as "[203, 215]".
+    function hasDetails(logger as Logger, reading as Reading or Null, cycles as Number, balancing as Number,
+            cells as Number, temperatures as String) as Boolean {
+        if (reading == null) {
+            logger.error("frame rejected");
+            return false;
+        }
+        var ok = equal(logger, reading.cycles, cycles);
+        ok = equal(logger, reading.balancing, balancing) && ok;
+        ok = equal(logger, reading.cells, cells) && ok;
+        return equal(logger, reading.temperatures.toString(), temperatures) && ok;
+    }
 }
 
 (:test)
@@ -162,6 +200,39 @@ function decodeBasicMasksProtectionAndSplitsOutputs(logger as Logger) as Boolean
 (:test)
 function decodeBasicIgnoresBytesAfterTheTemperatures(logger as Logger) as Boolean {
     return JbdFrames.isDocumentReading(logger, Jbd.decodeBasic(JbdFrames.EXTRA));
+}
+
+(:test)
+function decodeBasicReadsTheDocumentDetails(logger as Logger) as Boolean {
+    return JbdFrames.hasDetails(logger, Jbd.decodeBasic(JbdFrames.DOCUMENT), 0, 0, 15, "[203, 215]");
+}
+
+(:test)
+function decodeBasicJoinsTheBalancingWords(logger as Logger) as Boolean {
+    return JbdFrames.hasDetails(logger, Jbd.decodeBasic(JbdFrames.BALANCING), 0, 0x00010014, 15, "[203, 215]");
+}
+
+(:test)
+function decodeBasicReadsATemperatureBelowZero(logger as Logger) as Boolean {
+    return JbdFrames.hasDetails(logger, Jbd.decodeBasic(JbdFrames.BELOW_ZERO), 0, 0, 15, "[-52, 215]");
+}
+
+(:test)
+function decodeBasicRejectsAPayloadShortOfItsTemperatures(logger as Logger) as Boolean {
+    return JbdFrames.equal(logger, Jbd.decodeBasic(JbdFrames.SHORT_OF_TEMPERATURES), null);
+}
+
+(:test)
+function decodeBasicReadsTheBmsReplyLength(logger as Logger) as Boolean {
+    var reading = Jbd.decodeBasic(JbdFrames.REPLY);
+    if (reading == null) {
+        logger.error("frame rejected");
+        return false;
+    }
+    var ok = JbdFrames.hasDetails(logger, reading, 42, 0, 8, "[357, 334, 337]");
+    ok = JbdFrames.equal(logger, reading.voltage, 2608) && ok;
+    ok = JbdFrames.equal(logger, reading.current, -754) && ok;
+    return JbdFrames.equal(logger, reading.soc, 72) && ok;
 }
 
 (:test)
@@ -240,11 +311,4 @@ function frameBufferRejectsCorruptFrames(logger as Logger) as Boolean {
         }
     }
     return ok;
-}
-
-(:test)
-function addressFromReversesTheManufacturerData(logger as Logger) as Boolean {
-    var ok = JbdFrames.equal(logger, Jbd.addressFrom(0xBBCC, [0xAA, 0x37, 0xC1, 0xA4]b), "A4:C1:37:AA:BB:CC");
-    ok = JbdFrames.equal(logger, Jbd.addressFrom(0xBBCC, [0xAA, 0x37, 0xC1]b), null) && ok;
-    return JbdFrames.equal(logger, Jbd.addressFrom(0xBBCC, [0xAA, 0x37, 0xC1, 0xA4, 0x00]b), null) && ok;
 }

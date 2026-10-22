@@ -16,7 +16,7 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
     private var scanWanted as Boolean = false;
     // A connect that waits for the registration.
     private var held as BluetoothLowEnergy.ScanResult or Null;
-    // The device pairDevice returned; callbacks may carry another object for it (question 8).
+    // The device pairDevice returned; callbacks for any other device are ignored (D21).
     private var device as BluetoothLowEnergy.Device or Null;
     // Cleared by unpair, so GATT callbacks from a released device are ignored.
     private var connected as Boolean = false;
@@ -105,6 +105,7 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
         }
         if (status != BluetoothLowEnergy.STATUS_SUCCESS) {
             failed("registerProfile", "status " + status);
+            listener.onRegistered(false);
             return;
         }
         registered = true;
@@ -116,6 +117,13 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
         if (handle != null) {
             pair(handle);
         }
+        listener.onRegistered(true);
+    }
+
+    function onScanStateChange(scanState as BluetoothLowEnergy.ScanState,
+            status as BluetoothLowEnergy.Status) as Void {
+        listener.onScanState(scanState == BluetoothLowEnergy.SCAN_STATE_SCANNING,
+            status == BluetoothLowEnergy.STATUS_SUCCESS);
     }
 
     function onScanResults(scanResults as BluetoothLowEnergy.Iterator) as Void {
@@ -128,9 +136,8 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
 
     function onConnectedStateChanged(device as BluetoothLowEnergy.Device,
             state as BluetoothLowEnergy.ConnectionState) as Void {
-        // Released: a late callback for the unpaired device. While a device is paired, every callback
-        // counts as its own until question 8 says whether owns() can tell them apart.
-        if (self.device == null) {
+        // Probe question 8: a callback for the paired device carries the object pairDevice returned (D21).
+        if (!owns(device)) {
             return;
         }
         connected = state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED;
@@ -143,7 +150,7 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
 
     function onDescriptorWrite(descriptor as BluetoothLowEnergy.Descriptor,
             status as BluetoothLowEnergy.Status) as Void {
-        if (device == null || !connected) {
+        if (!connected || !owns(descriptor.getCharacteristic().getService().getDevice())) {
             return;
         }
         if (status == BluetoothLowEnergy.STATUS_SUCCESS
@@ -154,7 +161,7 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
 
     function onCharacteristicChanged(characteristic as BluetoothLowEnergy.Characteristic,
             value as ByteArray) as Void {
-        if (device == null || !connected) {
+        if (!connected || !owns(characteristic.getService().getDevice())) {
             return;
         }
         if (notifier.equals(characteristic.getUuid())) {
@@ -163,37 +170,17 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
     }
 
     // One advertisement: reported while a scan is wanted, when R13 keeps it.
-    protected function report(result as BluetoothLowEnergy.ScanResult) as Void {
+    private function report(result as BluetoothLowEnergy.ScanResult) as Void {
         if (!scanWanted) {
             return;
         }
         var name = result.getDeviceName();
         if (Links.keeps(name, listsFf00(result))) {
-            listener.onFound(keyOf(result), name, result);
+            listener.onFound(name, result.getRssi(), result);
         }
     }
 
-    // R12: the first manufacturer entry whose rebuilt address the result confirms, or null.
-    // The company ID holds the address's last two bytes, so it differs from board to board.
-    protected function keyOf(result as BluetoothLowEnergy.ScanResult) as String or Null {
-        var entries = result.getManufacturerSpecificDataIterator();
-        for (var entry = entries.next(); entry != null; entry = entries.next()) {
-            if (!(entry instanceof Dictionary)) {
-                continue;
-            }
-            var companyId = entry[:companyId];
-            var data = entry[:data];
-            if (companyId instanceof Number && data instanceof ByteArray) {
-                var key = Jbd.addressFrom(companyId, data);
-                if (key != null && result.hasAddress(key)) {
-                    return key;
-                }
-            }
-        }
-        return null;
-    }
-
-    protected function listsFf00(result as BluetoothLowEnergy.ScanResult) as Boolean {
+    private function listsFf00(result as BluetoothLowEnergy.ScanResult) as Boolean {
         var uuids = result.getServiceUuids();
         for (var uuid = uuids.next(); uuid != null; uuid = uuids.next()) {
             if (service.equals(uuid)) {
@@ -203,12 +190,12 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
         return false;
     }
 
-    // Whether device is the object pairDevice returned. Nothing here acts on it yet.
-    protected function owns(device as BluetoothLowEnergy.Device) as Boolean {
+    // Whether device is the object pairDevice returned; false while nothing is paired.
+    private function owns(device as BluetoothLowEnergy.Device) as Boolean {
         return self.device != null && device.equals(self.device);
     }
 
-    protected function failed(call as String, message as String or Null) as Void {
+    private function failed(call as String, message as String or Null) as Void {
         System.println("BleLink " + call + ": " + message);
     }
 
@@ -261,7 +248,13 @@ class SilentListener {
     function initialize() {
     }
 
-    function onFound(key as String or Null, name as String or Null, handle as Handle) as Void {
+    function onRegistered(ok as Boolean) as Void {
+    }
+
+    function onScanState(scanning as Boolean, ok as Boolean) as Void {
+    }
+
+    function onFound(name as String or Null, rssi as Number, handle as Handle) as Void {
     }
 
     function onConnected() as Void {
