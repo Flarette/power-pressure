@@ -99,12 +99,13 @@ choose a ninth.
 - Swipe up or down to move between the main page and the Details page. A tap on either page does
   nothing.
 - The dot at the top shows the connection: green while readings arrive, orange while the app is
-  trying, and red once it has been trying for more than 10 s. Trying means searching, connecting,
-  or having missed two replies in a row; after missed replies, the values stay on the latest
-  reading. A red dot means only that the BMS hasn't answered for that long, or that a dropped
-  connection isn't back. The BMS being out of range, or the JBD app on your phone holding it, are
-  possible causes. A page with no data yet shows only `Connecting...`, with no dot until it turns
-  red. The app keeps trying until it leaves the screen.
+  trying, and red once it has been trying for 10 s or more, or when Bluetooth isn't responding.
+  Trying means searching, connecting, or having missed two replies in a row; after missed replies,
+  the values stay on the latest reading. After 10 s of trying, a red dot means only that the BMS
+  hasn't answered for that long, or that a dropped connection isn't back. The BMS being out of
+  range, or the JBD app on your phone holding it, are possible causes. A page with no data yet shows
+  only `Connecting...`, with no dot until it turns red. The app keeps trying until it leaves the
+  screen.
 - When the app leaves the screen, such as when the watch face takes over, it releases the BMS, so the
   JBD app on your phone can connect. When the app comes back, it searches and reconnects on its own.
 - If the main page reads `Bluetooth not responding` over `Restart the watch`, the watch didn't

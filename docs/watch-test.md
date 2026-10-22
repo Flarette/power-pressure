@@ -61,11 +61,14 @@ Lines that start with "When it happens" describe conditions not to cause on purp
   orange while the app searches, connects, or has missed two replies in a row, and red after 10 s of
   trying or when Bluetooth isn't responding (R32). The top line reads `Live` over this session's
   reading, even a frozen one, and the age otherwise. On a page with no data (R38), no dot shows
-  while the app is trying for less than 10 s, and from then on the red dot shows alone at the top.
+  while the app is trying for less than 10 s; the red dot shows alone at the top from 10 s of
+  trying, or as soon as Bluetooth isn't responding, on both the main and Details pages (D39).
 - [ ] **R4** While live, the SoC and the watts match the JBD app's last reading before you closed
-  it, allowing for the time between. The time left comes from the cycle's rate with this session's
-  mean current included, not from the latest current: compare it with the session's average current,
-  not the current of the moment.
+  it, allowing for the time between. The time left comes from the rate of the BMS's cycle with this
+  session's snapshot included, not from the latest current. On a new cycle shorter than 10 minutes,
+  that rate is the session's average current, so compare the time left with it; on a longer cycle,
+  the rate is the capacity change over the cycle's time, which can differ from the session's
+  average.
 - [ ] **R8** The bottom line shows the voltage and current, such as `26.08 V · 7.54 A`, only while
   live. Opened out of range, the page shows no voltage or current.
 - [ ] **R11** Only the state word and its triangle are colored: blue for `Charging` and `Full`,
