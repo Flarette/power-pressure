@@ -1585,3 +1585,17 @@ rewrote the plan to match, in place:
   built code before the session; WP8 to WP11 are rewritten; WP18 adds the
   complication. The order is WP13, WP14, WP15, WP16, WP17, WP8, WP9, WP10,
   WP11, WP18, WP12.
+
+### 22 October 2026, WP13 questions
+
+- **Q1, the 12-argument `Reading` breaks `PageModelTest.mc`.** Ruled: WP13
+  extends `initialize` as the building block says, and adds the four new
+  arguments (`0, 0, 0, [] as Array<Number>`) to the five calls in
+  `source-mock/PageModelTest.mc`, changing nothing those tests check. That
+  file is in WP13's scope for this edit only.
+- **Q2, the strict `owns` check.** Ruled by D21: WP13 makes `owns` private
+  and checks it in `onConnectedStateChanged`, `onDescriptorWrite` (through
+  the descriptor's characteristic's service's device), and
+  `onCharacteristicChanged`, keeping the `connected` check. Probe question 8
+  answered that the device is the same object every time, which replaces
+  the WP3 review's "WP8 sets the strict policy".
