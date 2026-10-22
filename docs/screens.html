@@ -219,14 +219,14 @@
       if (l.empty[1]) body += text(227, 268, 22, LABEL, l.empty[1]);
     } else {
       l.rows.forEach((r, i) => {
-        const y = 128 + i * 92;
-        body += `<rect x="52" y="${y}" width="350" height="80" rx="16" fill="#1c1c20"
+        const y = 120 + i * 90;
+        body += `<rect x="62" y="${y}" width="330" height="80" rx="16" fill="#1c1c20"
           ${r.current ? `stroke="${DOT.green}" stroke-width="2"` : ""}/>`;
         body += text(227, y + 35, 25, "#ffffff", r.name, 'font-weight="500"');
         body += text(227, y + 64, 20, LABEL, `${r.dbm} dBm${r.current ? " · current" : ""}`);
       });
     }
-    body += text(227, 404, 20, LABEL, "START scans again");
+    body += text(227, 410, 20, LABEL, "START scans again");
     return `<svg class="watch" viewBox="0 0 454 454" role="img" aria-label="${l.title}">${body}</svg>`;
   }
 

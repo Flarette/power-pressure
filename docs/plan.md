@@ -1,7 +1,10 @@
 # Power Pressure v1 implementation plan
 
-This plan turns [design.md](design.md) into twelve work packages (WPs). Each
-WP is one agent, one commit, and one review round. The orchestrator owns
+This plan turns [design.md](design.md) into work packages (WPs). Each WP is
+one agent, one commit, and one review round. WP1 to WP7 are done. The probe
+results and the redesign of 22 October 2026 add WP13 to WP18, which rework
+the built code before the session; the order is in
+[Work packages](#work-packages). The orchestrator owns
 this file, the design doc, and the screens; agents don't edit them.
 
 An agent's prompt holds this plan's Protocol, Conventions register,
@@ -59,7 +62,8 @@ them.
 
 Decided with the owner on 21 October 2026. The numbers match the design
 doc's decisions; R22 to R27 come from the owner's feedback on the screens,
-and R28 to R32 from the probe results on 22 October 2026.
+R28 to R32 from the probe results, and R33 to R40 from the redesign, both
+on 22 October 2026.
 
 | # | Ruling |
 |---|---|
@@ -67,33 +71,41 @@ and R28 to R32 from the probe results on 22 October 2026.
 | R3 | The dead band is ±0.5 A on the session's mean current. |
 | R4 | While live, SoC and watts come from the latest reading; the time left comes from the cycle's rate with the session's snapshot so far included, never from the instantaneous current. |
 | R5 | The glance never uses BLE. |
-| R6 | Tapping the screen reconnects to this page's BMS when it isn't live. START scans for 10 s. |
-| R7 | No background service. |
+| R6 | START opens the BMS list (R33). A tap on the main and Details pages does nothing; in the list, a tap chooses a BMS. |
+| R7 | No background Bluetooth. A background service only republishes the complication's value (R40). |
 | R8 | The bottom line shows voltage and current only while live. |
-| R9 | Colors are full under 60 min since the last snapshot, muted from then until the projection runs out, and gray after. A gap of more than 12 h between snapshots starts a new cycle. |
-| R10 | Ring zones by displayed SoC: green above 40%, orange from 15% to 40%, red below 15%. |
-| R11 | Only the state word and its triangle carry a state color: blue for `Charging` and `Full`, violet for `Discharging`, blue-gray for `Disconnected`. Watts and other numbers are white, muted, or gray by freshness. |
+| R9 | Colors are full under 60 min since the last snapshot, muted from 60 min, and gray from 12 h. A gap of more than 12 h between snapshots starts a new cycle. |
+| R10 | Ring zones by displayed SoC: green above 30%, orange from 10% to 30%, red below 10%. |
+| R11 | Only the state word and its triangle carry a state color: blue for `Charging` and `Full`, violet for `Discharging` and `Empty`, blue-gray for `Disconnected`. Watts and other numbers are white, muted, or gray by freshness. |
 | R12 | The watch never receives a BMS's address, so a saved BMS is keyed by a counter (D29) and matched by its saved `ScanResult`: a scan result that `equals` the saved one is the same BMS. Screens show the name. With only one battery in range, it's unproven that a second JBD battery wouldn't match; the owner fixes that if it happens. |
 | R13 | Discovery keeps advertisements that list service `FF00` or whose name starts with `JBD-`, and saves each one's `ScanResult`. Connecting always scans first: the app takes the scan result that matches the page's BMS (R12) and calls `pairDevice` on it with the scan still running, then stops the scan once connected. It never calls `pairDevice` on a stored result. |
-| R14 | One page per saved BMS; swipe up or down to switch; the name on top only when more than one is saved; only the visible page's BMS connects. |
-| R15 | Holding BACK opens a menu with `Forget this BMS`, which deletes its saved device and its cycle. |
+| R14 | The pages show the current BMS, the last one that was live. Its name is on top only when more than one BMS has been chosen. Swiping up or down moves between the main page and the Details page (R37); only the current BMS connects. |
+| R15 | Removed on 22 October 2026: version 1 has no `Forget` (R39). |
 | R16 | While live, an active protection bit or a switched-off output replaces voltage and current on the bottom line, in red. Estimates never show it. |
-| R17 | A projection runs out when it reaches empty while discharging, or 12 h after the last snapshot, whichever comes first. The gray screen keeps the last known values and adds `Projected empty at <time>` or `No estimate after 12 h`. |
+| R17 | At 12 h after the last snapshot, the projection stops where it was and turns gray: the SoC and state it had at 12 h, the state word alone, no watts, no time left. |
 | R18 | SoC of 99% or more without discharging is Full: `100%` and the word `Full`, no watts, no time left. Discharging stays Discharging even at 100%. |
-| R19 | SoC below 99% with a mean current within the dead band is Disconnected: the word alone, no watts, no time left. |
+| R19 | SoC from 1% to 98% with a mean current within the dead band is Disconnected: the word alone, no watts, no time left. |
 | R20 | Any change of state among Charging, Discharging, Full, and Disconnected starts a new cycle. |
 | R21 | A charging projection that reaches full shows Full, muted, until 12 h after the snapshot. |
 | R22 | Estimates carry no `~`, and the power line never says `avg`. Estimates look like readings apart from their colors and the `Live` mark. |
 | R23 | The ring shows the SoC zone, not the direction. |
-| R24 | The glance shows the BMS last viewed in the app, titled with its name. Under the SoC it shows the rate in percent per hour, smaller and gray, such as `-6.0%/h`; the rate is hidden for Full, Disconnected, and a run-out projection. |
+| R24 | The glance shows the current BMS, titled with its name. Under the SoC it shows the rate in percent per hour, smaller and gray, such as `-6.0%/h`; the rate is hidden for Full, Empty, Disconnected, and a stopped projection. |
 | R25 | A displayed SoC of 99% or more reads `100%`. |
 | R26 | The app is read-only. The only command it sends is `DD A5 03 00 FF FD 77`. |
-| R27 | `Full` and `Disconnected` stand alone on their line, larger and centered. |
+| R27 | `Full`, `Empty`, and `Disconnected` stand alone on their line, larger and centered. |
 | R28 | When the app leaves the screen (`AppBase.onInactive`) or closes, it releases the BMS. Coming back (`onActive`) scans and reconnects. |
 | R29 | A dropped connection keeps its pairing: the page keeps the last reading and shows that it's reconnecting, and the watch reconnects on its own when the BMS is back in range. |
 | R30 | Closing the app is the only cutoff. No timeout ends a search, a connection attempt, or a reconnect; timeouts only decide when a message appears, and the app keeps trying underneath. |
-| R31 | Messages are short and don't list causes: one `not found` message covers a BMS out of range and one held by the phone app. |
-| R32 | If the watch doesn't answer a Bluetooth request within 5 s, the page says that Bluetooth isn't responding and to restart the watch. |
+| R31 | Messages are short and don't list causes. The connection shows only as the dot (R35); an unreachable BMS, out of range or held by the phone app, is a red dot. |
+| R32 | If the watch doesn't confirm the profile registration or a scan-state change within 5 s, the main page's bottom lines read `Bluetooth not responding` over `Restart the watch`. A connection attempt doesn't count: out of range, one never completes. |
+| R33 | START opens the BMS list from either page; the first launch, with nothing chosen, opens on it. The list scans while open and shows each BMS advertising now, strongest signal first, with its name and its signal in dBm, updated live; the current BMS is marked. A tap on a row makes that BMS current, returns to the main page, and connects. START clears the list and scans again. BACK returns to the page it was opened from, or closes the app on the first launch. Until a BMS appears it reads `Searching...`, and after 10 s with none, `No BMS found` over `Still searching`. Opening the list releases the current BMS, since a connected BMS doesn't advertise. |
+| R34 | `Empty` mirrors `Full`: SoC 0% while not charging is Empty, shown as `0%` and the word alone; charging at 0% stays Charging. A discharging projection that reaches empty shows Empty, as a charging one that reaches full shows Full (R21). |
+| R35 | A dot before the top line shows the connection: green while readings arrive; orange while trying (searching, connecting, or 2 replies in a row missed, with the values frozen on the latest reading); red after 10 s of trying. The app keeps trying until it leaves the screen. The top line reads `Live` over this session's reading, frozen or not, and the age otherwise. |
+| R36 | The app switches by itself only among BMSes the owner has chosen: it connects to the current one as soon as a scan hears it; if it isn't heard within 2 s and other chosen ones are, it connects to the most recently used of those. It never connects to a BMS that wasn't chosen. |
+| R37 | The Details page shows the current BMS's latest reading from this session: the temperatures, remaining and nominal capacity, the cycle count, the balancing cells, and the charge and discharge switches. Cell voltages wait for version 2. |
+| R38 | A page with no data, the main page of a BMS with no snapshot yet or the Details page before this session's first reading, shows `Connecting...` and nothing else but the page dots. |
+| R39 | The app keeps up to 8 chosen BMSes and drops the least recently used, with its cycle, when a ninth is chosen. |
+| R40 | The app publishes the SoC as a public complication, a string such as `80%`, for watch faces: Glance Ultra in use, Face It for testing. It publishes with every reading while open; a background service woken every 15 min republishes the projection from Storage, with no Bluetooth. From 12 h after the last snapshot it publishes no value. |
 
 ### Orchestrator defaults
 
@@ -102,35 +114,41 @@ review.
 
 | # | Default |
 |---|---|
-| D1 | The name Power Pressure; a battery-outline icon with a green fill on black; time left as in [S6](#s6-text-formats); a snapshot from one complete reading; `No BMS found` over `Press START to scan` when a scan finds nothing; START while live ends the session, saves it, scans, and reconnects; at most 8 BMSes, in the order found; the glance falls back to the first saved BMS; names too long for their line end in `...`. |
+| D1 | The name Power Pressure; a battery-outline icon with a green fill on black; time left as in [S6](#s6-text-formats); a snapshot from one complete reading; names too long for their line end in `...`; the glance reads `No BMS yet` until a BMS is chosen. |
 | D2 | Readings and snapshots hold the BMS's integer units: voltage in 10 mV, current in 10 mA (positive while charging), capacity in 10 mAh, time in UTC seconds. Conversion to V, A, W, and % happens only for display. |
 | D3 | Pure functions take the time as a parameter. The session reads time from an injected `Clock`. One app `Timer` at 1 s calls `session.tick()` and requests redraws. |
 | D4 | The BLE link is an interface typedef with three implementations: `BleLink` `(:live)`, `MockLink` `(:mock)`, and `FakeLink` `(:test)`. |
 | D5 | Screen text is English, in code. Only the app name lives in `strings.xml`. |
-| D6 | Storage keys: `bmses` holds `[key, name]` pairs; `scan-<key>` holds one BMS's handle; `cycle-<key>` holds its snapshots; `last` holds the key last viewed. Every load validates its value; a snapshot with an unknown state or a non-number field is dropped. |
+| D6 | Storage keys: `bmses` holds `[key, name]` pairs, most recently used first; `scan-<key>` holds one BMS's handle, to recognize it in scans and never to connect to; `cycle-<key>` holds its snapshots; `last` holds the current BMS's key. Every load validates its value; a snapshot with an unknown state or a non-number field is dropped. |
 | D7 | Every 60 s while live, the session saves `Cycle.append(cycle at session start, session snapshot)` as the cycle, so a crash loses at most a minute and the glance always sees the session. |
-| D8 | Poll every 5 s, one request at a time. Under R30, the delays before each message are open until the probe rulings' second round. |
+| D8 | Timings: poll every 5 s, one request at a time; a request with no reply in 3 s is resent, and resends continue until a reply comes or the connection drops; the dot turns orange after 2 missed replies in a row and red 10 s after trying began (the search's start, or the first missed reply); the auto-switch waits 2 s for the current BMS; the list reads `No BMS found` after 10 s; Bluetooth counts as stuck 5 s after a profile registration or a scan-state change that isn't confirmed; the background service runs every 15 min. |
 | D9 | Fonts are vector Roboto through `Graphics.getVectorFont`, as in token-pressure's `source/Draw.mc`. |
-| D10 | A probe build, `make probe`, measures the watch facts in WP3. It's never shipped. |
+| D10 | A probe build measured the watch facts in WP3; WP13 retires it (D30). |
 | D11 | Ages read `just now` under 1 min, then `5 min ago`, `3 h ago`, and `2 d ago`, rounded down. |
 | D12 | A cycle's rate is the change in remaining capacity over time when the cycle spans 10 min or more, otherwise the last snapshot's mean current. |
 | D13 | The bounce tolerance is 1% of the nominal capacity. |
 | D14 | A cycle holds at most 32 snapshots; when full, the second-oldest is dropped. |
 | D15 | The app ID is `283F848D5725470394E656F2661D2BE5`. |
 | D16 | While live, the state shown is the session snapshot's state: `Cycle.stateOf` of the session's mean current and the latest SoC. |
-| D17 | The session and the link are created only in `getInitialView`. Code that the glance reaches never constructs them and never reads `scan-<key>`. |
+| D17 | The session and the link are created only in `getInitialView`. Code that the glance or the background service reaches never constructs them and never reads `scan-<key>`. |
 | D18 | A BMS whose advertisement has no name is saved as `BMS <n>`, numbered in the order found, until a scan reports a name. |
-| D19 | Build tags: the app's `getInitialView` is tagged `(:app)` and the probe's `(:probe)`, both also `(:typecheck(disableGlanceCheck))`. `monkey.jungle` excludes `mock;probe`, `mock.jungle` excludes `live;probe`, and `probe.jungle` adds `source-probe` and excludes `mock;app`. Every later rewrite of `getInitialView` keeps `(:app)`. |
-| D20 | R13's keep rule is the pure function `Links.keeps` in `source/Link.mc`, with a unit test. The probe adds no other free-standing pure helper (private methods of its classes are fine), and its own classes in `source-probe/` have no unit tests, since `make test` doesn't compile that folder. |
+| D19 | Build tags: the app's `getInitialView` is tagged `(:app)` and `(:typecheck(disableGlanceCheck))`. `monkey.jungle` excludes `mock` and `mock.jungle` excludes `live`; until WP13 retires the probe, they also exclude `probe`, and `probe.jungle` adds `source-probe` and excludes `mock;app`. Every later rewrite of `getInitialView` keeps `(:app)`. |
+| D20 | R13's keep rule is the pure function `Links.keeps` in `source/Link.mc`, with a unit test. |
 | D22 | When a cycle's slope is smaller than the dead band (50, which includes 0), or its sign disagrees with the last snapshot's state (a discharging cycle that rose within the tolerance, say), `Cycle.rate` falls back to the last snapshot's mean current, which `stateOf` keeps below -50 for Discharging and above +50 for Charging. |
-| D23 | Tier precedence: a run-out is gray from the moment it happens, even within 60 min of the snapshot. Otherwise the tier is full color under 60 min and muted after, so a charging projection that reaches full within 60 min shows Full in full color until 60 min, then muted (R21). |
-| D24 | A run-out estimate keeps the last snapshot's SoC and state; its watts, time left, and rate per hour are null. `runOutAt` is set only for `RUN_OUT_EMPTY`. The projected SoC is the last snapshot's SoC plus the rate times the elapsed time over the nominal capacity, rounded and clamped to 0 to 100; time left and the empty and full times come from the remaining and nominal capacities. `Cycle.append` returns a new array and never changes its input. |
-| D25 | `Cycle.estimate` never divides by zero: a nominal capacity of 0 or less gives a null estimate, and a rate that is still 0 after D22, or one whose sign disagrees with the state (both only from a stored snapshot whose state disagrees with its current), projects flat with null watts, time left, and rate per hour, running out only with the cap. `Snapshot.fromArray` also rejects a nominal of 0 or less. |
+| D23 | Tier precedence: gray from 12 h after the last snapshot, whatever the state. Otherwise full color under 60 min and muted from 60 min, including a Full or Empty reached by a projection. |
+| D24 | A stopped estimate (from 12 h) keeps the SoC and state the projection had at 12 h; its watts, time left, and rate per hour are null. The projected SoC is the last snapshot's SoC plus the rate times the elapsed time over the nominal capacity, rounded and clamped to 0 to 100; time left comes from the remaining and nominal capacities. A projection that reached Full or Empty has null watts, time left, and rate per hour. `Cycle.append` returns a new array and never changes its input. |
+| D25 | `Cycle.estimate` never divides by zero: a nominal capacity of 0 or less gives a null estimate, and a rate that is still 0 after D22, or one whose sign disagrees with the state (both only from a stored snapshot whose state disagrees with its current), projects flat with null watts, time left, and rate per hour, until it stops at 12 h. `Snapshot.fromArray` also rejects a nominal of 0 or less. |
 | D26 | Durations: under 24 h they're rounded to the nearest minute, with a floor of `1 min`, so a time under 30 s reads `1 min left`. From 24 h they're rounded to the nearest hour: 2 d 3 h 50 min reads `2 d 4 h left`. A rounding that reaches the next unit moves to it: 23 h 59 min 30 s reads `1 d left`. |
-| D27 | Format edge rules: the 24-hour clock pads the hour (`09:42`) and the 12-hour clock doesn't (`9:42 AM`). A rate rounds half away from zero to one decimal and keeps its sign, and a rate that rounds to zero reads `0.0%/h`. `ellipsize` returns `...` alone when nothing else fits, even if the dots are wider than the space; callers give a line at least that wide. Arithmetic on durations and clock times never overflows a 32-bit Number. |
-| D28 | Page and glance edges: `center` and the glance's `empty` are always drawn in LABEL. `pages == 0` means nothing is saved, which gives `No BMS yet` (or `No BMS found` after a scan finds nothing). A saved BMS with no snapshot yet shows the track-only ring, a null top line, and the center `No data yet`, with the status's foot and action; its glance shows the title and `No data yet` as `empty`. A run-out of a Full or Disconnected estimate shows the word alone in gray, with `No estimate after 12 h`. Every ALERT foot is bold. `live` is appended to the cycle whenever it isn't null, whatever the status. The top line reads `Last seen <age>` exactly when the estimate has run out, and `Updated <age>` otherwise. |
-| D29 | Saved-BMS details. A counter key is the smallest positive whole number not already used as a saved key, as a decimal string such as `"1"`; it can't collide with an address, which has colons. `BMS <n>` takes the smallest `n` that no saved BMS is named, whatever its key. Adding a BMS that's already saved replaces its name with any reported name, keeps the name when none is reported, and rewrites `scan-<key>` only when the new handle isn't `equals` to the saved one. An add matches its saved entry before checking the 8-BMS limit. `list()` drops anything but pairs of two strings; `cycle(key)` drops snapshots that `fromArray` rejects; `lastKey()` is null unless `last` names a saved BMS; `forget` deletes `last` only when it names that BMS. The `scan-` prefix lives only in `BmsStore.mc`. |
-| D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and ignores GATT callbacks unless a device is paired and connected. Until probe question 8 is answered, every connection callback while a device is paired counts as that device's. Its protected hooks `report`, `keyOf`, `listsFf00`, `owns`, and `failed` exist for the probe's subclass. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
+| D27 | Format edge rules: a rate rounds half away from zero to one decimal and keeps its sign, and a rate that rounds to zero reads `0.0%/h`. `ellipsize` returns `...` alone when nothing else fits, even if the dots are wider than the space; callers give a line at least that wide. Arithmetic on durations never overflows a 32-bit Number. |
+| D28 | Page and glance edges: a BMS with no snapshot yet gets the main page `Connecting...` (R38), and its glance shows the title and `No data yet` as `empty`. The glance with nothing chosen shows `No BMS yet`. Every ALERT foot is bold, and the line under it is LABEL, bold. `live` is appended to the cycle whenever it isn't null, whatever the status. The top line reads `Live` whenever the page shows this session's reading, `Last seen <age>` when the estimate has stopped, and `Updated <age>` otherwise. |
+| D29 | Saved-BMS details. A counter key is the smallest positive whole number not already used as a saved key, as a decimal string such as `"1"`. `BMS <n>` takes the smallest `n` that no saved BMS is named. Choosing a BMS matches its handle against the saved ones with `equals` first: a match keeps its key and takes any reported name. A ninth BMS drops the least recently used one with its `scan-` and `cycle-` keys. Going live makes a BMS current and most recently used. `list()` drops anything but pairs of two strings; `cycle(key)` drops snapshots that `fromArray` rejects; `currentKey()` is null unless `last` names a saved BMS. The `scan-` prefix lives only in `BmsStore.mc`. |
+| D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and acts on a GATT or connection callback only when `owns` says it's for that device (probe question 8: the same object every time). It reports profile registration and scan-state confirmations to its listener, for R32. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
+| D30 | WP13 retires the probe: it deletes `source-probe/`, `probe.jungle`, and the `probe` target, and gate 4 goes. The probe's answers are in the errata, and git keeps its code. |
+| D31 | A session lasts while the app stays on screen with the same BMS: a drop that the watch restores continues it. Leaving the screen, opening the list, choosing another BMS, or closing the app ends it and saves its snapshot. |
+| D32 | The 12 h boundary: an estimate stops at an elapsed time of exactly 12 h or more. `Cycle.append`'s new-cycle rule stays a gap of more than 12 h. |
+| D33 | The complication: ID 0, access `public`, long label `Battery SoC`, short label `BATT`, the launcher icon's battery as its SVG icon, `glancePreview="true"`, and a `faceIt` default text of `Battery SoC`. Its value is the glance's SoC as a string such as `80%`, or null when nothing is chosen, there's no snapshot, or the estimate has stopped. The manifest's `minApiLevel` becomes 4.2.3, which `onInactive`, `onActive`, and complications need. |
+| D34 | `Reading` adds the cycle count, the balancing bits (bit 0 is cell 1, cells 1 to 32), the cell count, and the temperatures in tenths of a degree Celsius, `raw - 2731`. |
+| D35 | The list's rows are the advertisements `Links.keeps` accepts, merged by `equals`, each with the signal of its latest advertisement, sorted strongest first. Three rows fit; swipes scroll. |
 
 ## Environment
 
@@ -142,12 +160,12 @@ review.
 | Device | `venu3` |
 | Signing key | `~/.config/token-pressure/developer_key.der` |
 | Reference app | `/Users/geruch/repos/garmin/token-pressure`: read it for patterns; never edit it |
-| Baseline failures | None. The repository has no code yet. |
+| Baseline failures | None. `make test` passes 133 tests on the code as of `46bf45e`; later commits change only docs. |
 
 ### Commands
 
-These exist from WP1 on, except `make probe` from WP3 and `make sideload`
-from WP12.
+These exist from WP1 on, except `make probe`, which exists from WP3 until
+WP13 retires it, and `make sideload` from WP12.
 
 | Command | Does |
 |---|---|
@@ -156,7 +174,7 @@ from WP12.
 | `make test` | Builds the unit tests, starts the simulator if needed, and runs them with a 60 s limit. Fails on a timeout, a missing summary, zero tests, or any failure or error. |
 | `make sim SCENARIO=<n>` | Runs mock scenario `n` on fresh settings and Storage. |
 | `make screenshot OUT=<file>` | Captures the simulator window. |
-| `make probe` | Builds the probe app (WP3). |
+| `make probe` | Builds the probe app, until WP13. |
 | `make sideload` | Builds the release app and opens OpenMTP (WP12). |
 
 ### Gate ladder
@@ -167,7 +185,7 @@ Before every commit, in order:
 2. `make build-mock`: exit 0.
 3. `make test`: the summary shows `failed=0, errors=0` and `passed` above 0.
    Report the summary line exactly.
-4. From WP3 on: `make probe`: exit 0.
+4. Until WP13 retires the probe: `make probe`: exit 0.
 5. WPs that draw: `make sim SCENARIO=<n>` and `make screenshot` for each
    scenario the WP touches, saved under `bin/shots/`. Report the paths.
 
@@ -194,6 +212,14 @@ Before every commit, in order:
   it; real BLE is tested on the watch.
 - Unit tests run synchronously: they can't wait for a `Timer` or a BLE
   callback. Tests call the functions those would call.
+- On the watch, `System.println` appends to
+  `GARMIN/APPS/LOGS/<PRG name>.TXT` only if that file already exists. Past
+  5 KB the watch moves it to `.BAK`, overwriting the last one. OpenMTP holds
+  the USB connection, so quit it before `mtp-files` or `mtp-getfile`.
+- On the watch, `pairDevice` on a stored `ScanResult` once hung and left
+  the Connect IQ Bluetooth layer unresponsive until a restart (R13). After
+  an app is killed mid-scan, such as by plugging in USB, the next launch's
+  profile registration may never be confirmed; end the app with BACK first.
 - Tests use the simulator's real `Application.Storage`. A test saves every
   key it touches, clears it, and restores it in a `finally` block, like
   token-pressure's `Sandbox` class in `source-mock/UsageServiceTest.mc`.
@@ -206,20 +232,22 @@ Signatures are the contract between WPs. An agent may adjust syntax to
 compile under strict type checking (`-l 3`) and says so in its report; it
 asks before changing a name, a type's meaning, or a unit.
 
+Entries marked with a WP number of 13 or more replace the earlier contract
+when that WP lands; until then the code matches the earlier one.
+
 ```monkeyc
-// WP2, source/Jbd.mc
+// WP2, source/Jbd.mc; WP13 adds the Details fields (D34)
 module Jbd {
     const REQUEST_BASIC = [0xDD, 0xA5, 0x03, 0x00, 0xFF, 0xFD, 0x77]b;
     // (0x10000 - sum of bytes[from, to)) & 0xFFFF
     function checksum(bytes as ByteArray, from as Number, to as Number) as Number;
     // A complete 0x03 frame: DD 03 status length payload checksumHi checksumLo 77.
     function decodeBasic(frame as ByteArray) as Reading or Null;
-    // "A4:C1:37:AA:BB:CC" from company ID 0xBBCC and data [0xAA, 0x37, 0xC1, 0xA4]b.
-    function addressFrom(companyId as Number, data as ByteArray) as String or Null;
     // Also public, as Monkey C modules can't hold private functions:
     function isFrame(frame as ByteArray) as Boolean;  // DD, whole payload, 77, checksum
     function uint16(bytes as ByteArray, at as Number) as Number;  // big-endian
     // constants START 0xDD, END 0x77, BASIC 0x03, OVERHEAD 7, MIN_BASIC_PAYLOAD 23
+    // WP13 deletes addressFrom: the watch never receives the manufacturer data.
 }
 class FrameBuffer {
     static const MAX_FRAME = 64;
@@ -237,16 +265,19 @@ class Reading {
     var protection as Number;  // bits 0 to 12 of the protection field
     var chargeOn as Boolean;
     var dischargeOn as Boolean;
-    function initialize(voltage as Number, current as Number, remaining as Number,
-            nominal as Number, soc as Number, protection as Number, chargeOn as Boolean,
-            dischargeOn as Boolean);
+    var cycles as Number;                // WP13
+    var balancing as Number;             // WP13: bit 0 is cell 1, cells 1 to 32
+    var cells as Number;                 // WP13: cell count
+    var temperatures as Array<Number>;   // WP13: 0.1 °C, raw - 2731, in sensor order
+    // WP13 extends initialize with the four new fields, in this order.
 }
 
-// WP3, source/Link.mc
+// WP3, source/Link.mc; WP13 changes LinkListener
 typedef Handle as BluetoothLowEnergy.ScanResult or String;  // String in mock and test builds
 typedef Link as interface {
     function setListener(listener as LinkListener) as Void;
     function scan(on as Boolean) as Void;
+    // pairDevice on a fresh scan result; the scan keeps running (R13).
     function connect(handle as Handle) as Void;
     function enableNotifications() as Void;      // writes the CCCD on FF01
     function write(bytes as ByteArray) as Void;  // to FF02, without response
@@ -256,9 +287,10 @@ module Links {
     // R13: a name that starts with "JBD-", or service FF00 among the advertised ones.
     function keeps(name as String or Null, listsFf00 as Boolean) as Boolean;
 }
-typedef LinkListener as interface {
-    // key is the rebuilt, confirmed address, or null.
-    function onFound(key as String or Null, name as String or Null, handle as Handle) as Void;
+typedef LinkListener as interface {  // WP13
+    function onRegistered(ok as Boolean) as Void;        // profile registration confirmed
+    function onScanState(scanning as Boolean, ok as Boolean) as Void;  // setScanState confirmed
+    function onFound(name as String or Null, rssi as Number, handle as Handle) as Void;
     function onConnected() as Void;
     function onReady() as Void;                  // the CCCD write finished
     function onChunk(bytes as ByteArray) as Void;
@@ -268,14 +300,12 @@ typedef LinkListener as interface {
 // WP3, source/BleLink.mc (:live): implements Link and extends BleDelegate; see D21.
 class BleLink {
     function initialize();  // registers the FF00 profile
-    protected function owns(device as BluetoothLowEnergy.Device) as Boolean;
-    // also protected: report, keyOf, listsFf00, failed(call, message)
 }
 
-// WP4, source/Cycle.mc, all (:glance)
-enum State { STATE_DISCHARGING, STATE_CHARGING, STATE_FULL, STATE_DISCONNECTED }
+// WP4, source/Cycle.mc, all (:glance) and, from WP18, (:background); WP14 changes it
+enum State { STATE_DISCHARGING, STATE_CHARGING, STATE_FULL, STATE_DISCONNECTED,
+             STATE_EMPTY }  // WP14 appends EMPTY, so stored values keep their meaning
 enum Tier { TIER_LIVE, TIER_FULL_COLOR, TIER_MUTED, TIER_GRAY }
-enum RunOut { RUN_OUT_NONE, RUN_OUT_EMPTY, RUN_OUT_CAP }
 class Snapshot {
     var time as Number;       // UTC s
     var remaining as Number;  // 10 mAh
@@ -287,14 +317,13 @@ class Snapshot {
     function toArray() as Array<Number>;
     static function fromArray(value as Object or Null) as Snapshot or Null;
 }
-class Estimate {
+class Estimate {  // WP14: runOut and runOutAt go; stopped replaces them
     var soc as Number;                 // displayed: 99 or more reads 100
     var state as State;
-    var watts as Number or Null;       // null for Full, Disconnected, and run-out
-    var timeLeft as Number or Null;    // s to empty or full; null for Full, Disconnected, run-out
-    var ratePerHour as Float or Null;  // % of nominal per hour, signed; null when hidden (R24)
-    var runOut as RunOut;
-    var runOutAt as Number or Null;    // UTC s of the projected empty time; RUN_OUT_EMPTY only
+    var watts as Number or Null;       // null for Full, Empty, Disconnected, and stopped
+    var timeLeft as Number or Null;    // s to empty or full; null as for watts
+    var ratePerHour as Float or Null;  // % of nominal per hour, signed; null as for watts
+    var stopped as Boolean;            // from 12 h after the last snapshot (R17, D32)
     var last as Snapshot;
 }
 module Cycle {
@@ -305,61 +334,93 @@ module Cycle {
     function tierOf(estimate as Estimate, now as Number) as Tier;  // never TIER_LIVE
 }
 
-// WP5, source/Format.mc and source/Palette.mc, all (:glance)
+// WP5, source/Format.mc and source/Palette.mc, all (:glance); WP15 changes them
 module Format {
     function timeLeft(seconds as Number) as String;  // S6
     function fullIn(seconds as Number) as String;    // S6
     function age(seconds as Number) as String;       // D11
-    function clock(utc as Number, tzOffset as Number, is24h as Boolean) as String;  // "21:42", "9:42 PM"
     function watts(watts as Number) as String;       // "197 W"
     function voltsAmps(voltage as Number, current as Number) as String;  // "26.08 V · 7.54 A"
     function rate(percentPerHour as Float) as String;  // "-6.0%/h", "+16.0%/h"
     function ellipsize(text as String, width as Number,
             measure as Method(text as String) as Number) as String;
+    // WP15 deletes clock and adds:
+    function temperatures(tenths as Array<Number>) as String;  // "35.7 · 33.4 · 33.7 °C"
+    function capacity(remaining as Number, nominal as Number) as String;  // "100.4 / 140.0 Ah"
+    function balancing(bits as Number, cells as Number) as String;  // "Cells 3, 5", "Off"
+    function onOff(on as Boolean) as String;          // "On", "Off"
+    function signal(rssi as Number) as String;        // "-58 dBm"
+    function percent(soc as Number) as String;        // "80%", for the glance and complication
 }
 module Palette {  // colors as 0xRRGGBB; S1
     function zone(soc as Number, tier as Tier) as Number;
     function state(state as State, tier as Tier) as Number;
     function number(tier as Tier) as Number;
-    // constants LABEL, ACTION, ALERT, TRACK, LIVE_DOT
+    // constants LABEL, ALERT, TRACK, and from WP15 DOT_LIVE, DOT_TRYING, DOT_LOST,
+    // ROW, ROW_CURRENT; WP17 deletes ACTION and LIVE_DOT
 }
 
-// WP6, source/Status.mc: the session's link status, which the page shows. App only.
-enum Status { STATUS_SCANNING, STATUS_NONE_FOUND, STATUS_CONNECTING,
-              STATUS_LIVE, STATUS_NOT_FOUND, STATUS_LOST }
+// WP6, source/Status.mc: the session's status, which the pages show. App only. WP17 replaces it.
+enum Status { STATUS_TRYING, STATUS_LIVE, STATUS_LOST, STATUS_STUCK }
+// TRYING: orange dot. LIVE: green. LOST: red, after 10 s of trying (D8).
+// STUCK: red, with R32's bottom lines.
 
 // WP6, source/PageModel.mc: app only, so the glance never reaches Reading or Status.
+// WP17 rewrites it to this.
 class ScreenModel {
+    var connecting as Boolean;         // R38: draw only "Connecting..." and the page dots
     var ringFill as Number;            // 0 to 100; 0 draws the track only
     var ringColor as Number;
-    var name as String or Null;        // only with 2 or more saved BMSes
-    var top as String or Null;         // "Live", "Updated 20 min ago", "Last seen 3 h ago"
-    var liveDot as Boolean;
+    var name as String or Null;        // only with 2 or more chosen BMSes
+    var dot as Number or Null;         // the dot's color (R35)
+    var top as String or Null;         // "Live", "Updated 20 min ago", "Last seen 12 h ago"
     var soc as String or Null;         // "37"; the view draws the "%"
     var socColor as Number;
-    var center as String or Null;      // "No BMS yet", "No BMS found"; replaces soc and lines
-    var word as String or Null;        // "Discharging", "Charging", "Full", "Disconnected"
+    var word as String or Null;        // "Discharging", "Charging", "Full", "Empty", "Disconnected"
     var wordColor as Number;
-    var rest as String or Null;        // "197 W", or "20:00" on a run-out screen
-    var join as String;                // " · ", or " at " on a run-out screen
+    var rest as String or Null;        // "197 W"
     var restColor as Number;
     var triangle as Triangle;
     var alone as Boolean;              // R27
-    var line2 as String or Null;       // "6 h 7 min left", "Projected empty at 21:42"
+    var line2 as String or Null;       // "6 h 7 min left", "Full in 2 h 30 min"
     var line2Color as Number;
-    var foot as String or Null;        // "26.08 V · 7.54 A", "BMS not found", "Cell undervoltage"
+    var foot as String or Null;        // "26.08 V · 7.54 A", "Cell undervoltage", "Bluetooth not responding"
     var footColor as Number;
     var footBold as Boolean;
-    var action as String or Null;      // "Tap to reconnect", "Press START to scan", "Discharge off"
+    var action as String or Null;      // the line under an ALERT foot: "Discharge off", "Restart the watch"
     var actionColor as Number;
-    var pages as Number;               // dots drawn only when 2 or more
-    var page as Number;
+    var page as Number;                // 0 main, 1 Details; there are always 2 page dots
+}
+class DetailsModel {  // WP17
+    var connecting as Boolean;         // R38
+    var ringFill as Number;
+    var ringColor as Number;
+    var dot as Number or Null;
+    var top as String or Null;
+    var temperatures as String or Null;
+    var capacity as String or Null;
+    var cycles as String or Null;
+    var balancing as String or Null;
+    var charge as String or Null;      // "On", "Off"
+    var discharge as String or Null;
+    var valueColor as Number;
+}
+class ListRow {  // WP17
+    var name as String;
+    var signal as String;              // "-58 dBm", or "-58 dBm · current"
+    var current as Boolean;            // drawn with the ROW_CURRENT outline
+}
+class ListModel {  // WP17
+    var rows as Array<ListRow>;        // strongest first (D35)
+    var empty as String or Null;       // "Searching...", "No BMS found"
+    var emptyColor as Number;
+    var empty2 as String or Null;      // "Still searching"
 }
 // WP6, source/GlanceModel.mc, all (:glance)
 enum Triangle { TRIANGLE_NONE, TRIANGLE_DOWN, TRIANGLE_UP }
 class GlanceModel {
     var title as String or Null;       // the BMS name
-    var empty as String or Null;       // "No BMS yet"; replaces everything below
+    var empty as String or Null;       // "No BMS yet", "No data yet"; replaces everything below
     var barFill as Number;
     var barColor as Number;
     var soc as String or Null;         // "35%"
@@ -367,62 +428,78 @@ class GlanceModel {
     var rate as String or Null;        // "-6.0%/h"
     var triangle as Triangle;
     var triangleColor as Number;
-    var line as String or Null;        // "5 h 47 min left", "Full", "Projected empty at 21:42"
+    var line as String or Null;        // "5 h 47 min left", "Full", "Empty"
     var lineColor as Number;
-    var age as String or Null;         // "Updated 20 min ago", "Last seen 3 h ago"
+    var age as String or Null;         // "Updated 20 min ago", "Last seen 12 h ago"
 }
-module Pages {  // PageModel.mc
+module Pages {  // PageModel.mc; WP17 signatures
     function page(status as Status, reading as Reading or Null, live as Snapshot or Null,
-            cycle as Array<Snapshot>, now as Number, tzOffset as Number, is24h as Boolean,
-            name as String or Null, pages as Number, page as Number) as ScreenModel;
+            cycle as Array<Snapshot>, now as Number, name as String or Null) as ScreenModel;
+    function details(status as Status, reading as Reading or Null, live as Snapshot or Null,
+            cycle as Array<Snapshot>, now as Number) as DetailsModel;
+    // entries: [name, rssi, current] for each row; waited: 10 s passed with none (D8)
+    function list(entries as Array<[String, Number, Boolean]>, waited as Boolean) as ListModel;
 }
-module Glances {  // GlanceModel.mc, (:glance)
-    function glance(name as String or Null, cycle as Array<Snapshot>, now as Number,
-            tzOffset as Number, is24h as Boolean) as GlanceModel;
+module Glances {  // GlanceModel.mc, (:glance); WP17 drops the time zone parameters
+    function glance(name as String or Null, cycle as Array<Snapshot>, now as Number) as GlanceModel;
 }
 
-// WP7, source/Stored.mc, all (:glance): key names and the reads the glance needs,
-// with no Bluetooth types.
+// WP7, source/Stored.mc, all (:glance) and, from WP18, (:background): key names and
+// the reads the glance needs, with no Bluetooth types. WP16 changes it.
 class SavedBms { var key as String; var name as String; }
 module Stored {
-    function list() as Array<SavedBms>;                 // from bmses
+    function list() as Array<SavedBms>;                 // from bmses, most recently used first
     function cycle(key as String) as Array<Snapshot>;   // from cycle-<key>, validated
-    function lastKey() as String or Null;
-    // The last viewed BMS's name and cycle, or the first saved one's; null when none.
+    function currentKey() as String or Null;            // WP16 renames lastKey
+    // The current BMS's name and cycle; null when none is chosen. WP16 drops the
+    // fallback to the first saved BMS.
     function glanceSource() as [String, Array<Snapshot>] or Null;
 }
 
-// WP7, source/BmsStore.mc: app only; uses Stored for the shared reads.
+// WP7, source/BmsStore.mc: app only; uses Stored for the shared reads. WP16 changes it.
 class BmsStore {
     function list() as Array<SavedBms>;
     function handle(key as String) as Handle or Null;
-    // Returns the BMS's key; null when 8 are saved. A null key matches saved handles
-    // with ScanResult.equals, or gets a new counter key.
-    function add(key as String or Null, name as String or Null, handle as Handle) as String or Null;
+    function keyOf(handle as Handle) as String or Null;  // a saved handle that equals it
+    // Saves a chosen BMS, matching saved handles with equals first, and drops the least
+    // recently used one at 9 (R39, D29). Returns its key.
+    function choose(name as String or Null, handle as Handle) as String;
     function rename(key as String, name as String) as Void;
-    function forget(key as String) as Void;
     function cycle(key as String) as Array<Snapshot>;
     function saveCycle(key as String, cycle as Array<Snapshot>) as Void;
-    function lastKey() as String or Null;
-    function setLast(key as String) as Void;
+    function currentKey() as String or Null;
+    function setCurrent(key as String) as Void;  // also makes it most recently used
+    // WP16 deletes add, forget, lastKey, and setLast.
 }
 
-// WP8, source/BmsSession.mc; Status comes from WP6
+// WP8, source/BmsSession.mc
 typedef Clock as interface {
     function nowMs() as Number;   // System.getTimer()
     function nowUtc() as Number;  // Time.now().value()
 };
 class BmsSession {  // implements LinkListener
     function initialize(link as Link, store as BmsStore, clock as Clock);
-    function open(key as String or Null) as Void;  // a saved key connects; null scans
-    function retry() as Void;                      // a tap
-    function scan() as Void;                       // START, D1
-    function close() as Void;                      // saves the snapshot, releases the link
-    function tick() as Boolean;                    // true when the page should redraw
+    function resume() as Void;    // onActive and launch: searches for the current BMS (R36)
+    function suspend() as Void;   // onInactive: saves the snapshot, releases the link (R28)
+    function close() as Void;     // onStop: as suspend
+    function openList() as Void;  // R33: saves the snapshot, releases, scans for the list
+    function rescan() as Void;    // START in the list
+    function choose(row as Number) as Void;  // a tap on a list row: chooses and connects
+    function closeList() as Void; // BACK in the list: searches for the current BMS again
+    function tick() as Boolean;   // 1 s; true when a page should redraw
     function status() as Status;
     function key() as String or Null;
-    function reading() as Reading or Null;         // the latest, while live
-    function liveSnapshot() as Snapshot or Null;   // the session's snapshot so far
+    function reading() as Reading or Null;        // this session's latest reading
+    function liveSnapshot() as Snapshot or Null;  // the session's snapshot so far
+    function listEntries() as Array<[String, Number, Boolean]>;
+    function listWaited() as Boolean;             // 10 s in the list with no row
+}
+
+// WP18, source/Complication.mc, (:background) and app: R40, D33
+module Complication {
+    // The glance's SoC for the current BMS as "80%", or null (D33). Pure.
+    function value(name as String or Null, cycle as Array<Snapshot>, now as Number) as String or Null;
+    function publish(value as String or Null) as Void;  // Complications.updateComplication(0, ...)
 }
 ```
 
@@ -434,23 +511,26 @@ are exact.
 ### S1: Palette
 
 Colors are 0xRRGGBB. "Full" is the full-color and live tier; "muted" is
-from 60 min until the run-out; "gray" is after it.
+from 60 min; "gray" is from 12 h (WP15).
 
 | Use | Full | Muted | Gray |
 |---|---|---|---|
-| Ring, SoC above 40% | `0x34C759` | `0x2C6A45` | `0x4A4A50` |
-| Ring, SoC 15% to 40% | `0xFF9F0A` | `0x8A5A1C` | `0x4A4A50` |
-| Ring, SoC below 15% | `0xFF453A` | `0x8C302B` | `0x4A4A50` |
+| Ring, SoC above 30% | `0x34C759` | `0x2C6A45` | `0x4A4A50` |
+| Ring, SoC 10% to 30% | `0xFF9F0A` | `0x8A5A1C` | `0x4A4A50` |
+| Ring, SoC below 10% | `0xFF453A` | `0x8C302B` | `0x4A4A50` |
 | Word and triangle, Charging and Full | `0x40C8FF` | `0x3B7D99` | `0x6E6E74` |
-| Word and triangle, Discharging | `0xBF9BFF` | `0x7D6CA3` | `0x6E6E74` |
+| Word and triangle, Discharging and Empty | `0xBF9BFF` | `0x7D6CA3` | `0x6E6E74` |
 | Word, Disconnected | `0x9AA7B4` | `0x66707A` | `0x6E6E74` |
-| SoC, watts, and line 2 | `0xFFFFFF` | `0xA4A4AA` | `0x6E6E74` |
+| SoC, watts, line 2, and Details values | `0xFFFFFF` | `0xA4A4AA` | `0x6E6E74` |
 
 Constants: `LABEL` `0x9A9AA0` for the top line, the name, the joiner, the
-bottom line, and the glance age and rate; `ACTION` `0xD8D8DC`, bold, for
-`Tap to reconnect` and `Press START to scan`; `ALERT` `0xFF453A`, bold, for
-a protection label; `TRACK` `0x242428` for the ring and bar tracks;
-`LIVE_DOT` `0x34C759`.
+voltage and current line, the Details labels, the list's title, signal,
+and hint, `Connecting...`, and the glance age and rate; `ALERT`
+`0xFF453A`, bold, for a protection label and `Bluetooth not responding`;
+`TRACK` `0x242428` for the ring and bar tracks; `DOT_LIVE` `0x34C759`,
+`DOT_TRYING` `0xFF9F0A`, and `DOT_LOST` `0xFF453A` for the dot (R35);
+`ROW` `0x1C1C20` for a list row and `ROW_CURRENT` `0x34C759` for the
+current row's outline. The list's names and `No BMS found` are white.
 
 ### S2: Worked example
 
@@ -469,7 +549,7 @@ step's time. Time left is rounded to the nearest minute.
 | 7 | Tue 09:00 | D: Discharging, remaining 5200, SoC 42, mean -350, voltage 2620. Gap of 15 h. | [D] | 42 | 14 h 51 min | 92 | full |
 | 8 | Tue 12:00 | E: Charging, remaining 7500, SoC 60, mean +2000, voltage 2740. State changed. | [E] | 60 | full in 2 h 30 min | 548 | full |
 | 9 | Tue 20:00 | none; the projection reached full at 14:30 | [E] | 100, Full | none | none | muted |
-| 10 | Wed 00:01 | none; 12 h 1 min since E | [E] | 60, run-out cap | none | none | gray |
+| 10 | Wed 00:00 | none; exactly 12 h since E (D32) | [E] | 100, Full, stopped | none | none | gray |
 
 The rate at step 4 is (3612 - 4612) / 3 h 58 min = -252.1, which is
 -2.02%/h. More cases:
@@ -479,38 +559,50 @@ The rate at step 4 is (3612 - 4612) / 3 h 58 min = -252.1, which is
   11750, SoC 94, mean -754, voltage 2600). The cycle after D′ is [D′]; its
   rate is -754, -6.03%/h, and its time left is 15 h 35 min. Keeping F would
   have given -0.86%/h.
-- **X2, run-out:** L at Mon 20:00 is Discharging (remaining 1500, SoC 12,
-  mean -880, voltage 2560). At 21:00: SoC 5, `42 min left`, muted. It runs
-  out at 20:00 + 6136 s, 21:42. At 23:00: `RUN_OUT_EMPTY`, gray, with
-  `runOutAt` 21:42.
+- **X2, reaching empty (R34):** L at Mon 20:00 is Discharging (remaining
+  1500, SoC 12, mean -880, voltage 2560). At 21:00: SoC 5, 225 W,
+  `42 min left`, muted. It reaches empty at 20:00 + 6136 s, 21:42. At
+  23:00: SoC 0, Empty, null watts and time left, muted, not stopped. At Tue
+  08:00, exactly 12 h after L: still SoC 0 and Empty, stopped, gray.
 - **X3, tolerance:** a discharging cycle at remaining 5000 takes a
   discharging snapshot at 5100: 100 is within the tolerance of 125, so the
   cycle grows.
 - **X4, Disconnected:** mean +20 at SoC 64 is Disconnected. It projects flat
-  at 64 until 12 h, then runs out with the cap.
+  at 64, and from 12 h it's stopped and gray, still 64 and Disconnected.
+- **X5, Empty's state (R34):** at SoC 0, a mean of 0 or -100 is Empty, and
+  +100 is Charging. At SoC 1, a mean of 0 is Disconnected.
+- **X6, stopping mid-projection (R17):** G at Mon 08:00 is Discharging
+  (remaining 6000, SoC 48, mean -200, voltage 2600). At 19:59: SoC 29, 52 W,
+  `18 h 1 min left`, muted. At 20:00, exactly 12 h: SoC 29, Discharging,
+  stopped, gray, with null watts, time left, and rate per hour. At Tue
+  08:00 it's still 29.
 
 ### S3: Page states
 
-Each row is the `ScreenModel` that `Pages.page` returns. Colors name S1
-entries. Every page with one saved BMS has `name` null and `pages` 1.
+Each row is what WP17's `Pages` returns. Colors name S1 entries; a page
+with one chosen BMS has `name` null, and every main page has `page` 0.
+"Live" in the top column means `Live` with the dot named.
 
-| # | Input | top | soc | ring | word, rest, triangle | line2 | foot / action |
+**Main page, `Pages.page`:**
+
+| # | Input | dot, top | soc | ring | word, rest, triangle | line2 | foot / action |
 |---|---|---|---|---|---|---|---|
-| P1 | Scanning, nothing saved | null | null; center `No BMS yet` (LABEL) | fill 0 | none | none | `Scanning...` (LABEL) |
-| P2 | Scan ended, nothing found | null | null; center `No BMS found` | fill 0 | none | none | none / `Press START to scan` (ACTION) |
-| P3 | Live, step 1's reading: 2608, -754, SoC 37 | `Live`, dot | `37` white | 37, orange | `Discharging` violet, ` · `, `197 W` white, down | `6 h 7 min left` white | `26.08 V · 7.54 A` |
-| P4 | Live, step 8's reading: 2740, +2000, SoC 60 | `Live`, dot | `60` | 60, green | `Charging` blue, `548 W`, up | `Full in 2 h 30 min` | `27.40 V · 20.00 A` |
-| P5 | Live: 2840, +14, SoC 100 | `Live`, dot | `100` | 100, green | `Full` blue, alone | none | `28.40 V · 0.14 A` |
-| P6 | Live: 2640, 0, SoC 64 | `Live`, dot | `64` | 64, green | `Disconnected` blue-gray, alone | none | `26.40 V · 0.00 A` |
-| P7 | Live: X2's reading: 2560, -880, SoC 12 | `Live`, dot | `12` | 12, red | `Discharging`, `225 W`, down | `1 h 42 min left` | `25.60 V · 8.80 A` |
-| P8 | Not found, step 2 | `Updated 20 min ago` | `35` white | 35, orange full | `Discharging` violet, `197 W` white, down | `5 h 47 min left` white | `BMS not found` / `Tap to reconnect` |
-| P9 | Connecting, step 3 | `Updated 2 h ago` | `25` muted | 25, orange muted | violet muted, `197 W` muted, down | `4 h 7 min left` muted | `Connecting...` |
-| P10 | Lost, just after step 1's session | `Updated just now` | `37` white | 37, orange | `Discharging`, `197 W`, down | `6 h 7 min left` | `Connection lost` / `Tap to reconnect` |
-| P11 | Not found, step 9 | `Updated 8 h ago` | `100` muted | 100, green muted | `Full` blue muted, alone | none | `BMS not found` / `Tap to reconnect` |
-| P12 | Not found, X2 at 23:00 | `Last seen 3 h ago` | `12` gray | 12, gray | `Discharging` gray, ` at `, `20:00` gray, none | `Projected empty at 21:42` gray | `BMS not found` / `Tap to reconnect` |
-| P13 | Not found, step 10 | `Last seen 12 h ago` | `60` gray | 60, gray | `Charging` gray, ` at `, `12:00`, none | `No estimate after 12 h` gray | `BMS not found` / `Tap to reconnect` |
-| P14 | Live: 2510, 0, SoC 2, protection bit 1, discharge output off | `Live`, dot | `2` | 2, red | `Disconnected`, alone | none | `Cell undervoltage` (ALERT, bold) / `Discharge off` (LABEL) |
-| P15 | P3 with two saved BMSes, page 0 | `Live`, dot | as P3 | as P3 | as P3 | as P3 | as P3; name `JBD-SP16S020-L8S` (LABEL), pages 2 |
+| P1 | TRYING, no reading, empty cycle | none, none | `connecting` true; nothing else | none | none | none | none |
+| P2 | LIVE, step 1's reading: 2608, -754, SoC 37 | DOT_LIVE, `Live` | `37` white | 37, green | `Discharging` violet, `197 W` white, down | `6 h 7 min left` white | `26.08 V · 7.54 A` |
+| P3 | LIVE, step 8's reading: 2740, +2000, SoC 60 | DOT_LIVE, `Live` | `60` | 60, green | `Charging` blue, `548 W`, up | `Full in 2 h 30 min` | `27.40 V · 20.00 A` |
+| P4 | LIVE: 2840, +14, SoC 100 | DOT_LIVE, `Live` | `100` | 100, green | `Full` blue, alone | none | `28.40 V · 0.14 A` |
+| P5 | LIVE: 2640, 0, SoC 64 | DOT_LIVE, `Live` | `64` | 64, green | `Disconnected` blue-gray, alone | none | `26.40 V · 0.00 A` |
+| P6 | LIVE: 2560, -880, remaining 1000, SoC 8 | DOT_LIVE, `Live` | `8` | 8, red | `Discharging`, `225 W`, down | `1 h 8 min left` | `25.60 V · 8.80 A` |
+| P7 | TRYING with step 1's reading: 2 replies missed | DOT_TRYING, `Live` | as P2 | as P2 | as P2 | as P2 | as P2 |
+| P8 | LOST with step 1's reading: a drop not back after 10 s | DOT_LOST, `Live` | as P2 | as P2 | as P2 | as P2 | as P2 |
+| P9 | TRYING, no reading, step 3 | DOT_TRYING, `Updated 2 h ago` | `25` muted | 25, orange muted | violet muted, `197 W` muted, down | `4 h 7 min left` muted | none |
+| P10 | LOST, no reading, step 2 | DOT_LOST, `Updated 20 min ago` | `35` white | 35, green full | `Discharging` violet, `197 W` white, down | `5 h 47 min left` white | none |
+| P11 | LOST, no reading, step 9 | DOT_LOST, `Updated 8 h ago` | `100` muted | 100, green muted | `Full` blue muted, alone | none | none |
+| P12 | LOST, no reading, X2 at 23:00 | DOT_LOST, `Updated 3 h ago` | `0` muted | 0, track only | `Empty` violet muted, alone | none | none |
+| P13 | LOST, no reading, step 10 | DOT_LOST, `Last seen 12 h ago` | `100` gray | 100, gray | `Full` gray, alone | none | none |
+| P14 | LIVE: 2240, 0, SoC 0, protection bit 1, discharge output off | DOT_LIVE, `Live` | `0` | 0, track only | `Empty` violet, alone | none | `Cell undervoltage` (ALERT, bold) / `Discharge off` (LABEL, bold) |
+| P15 | STUCK, no reading, step 2 | DOT_LOST, `Updated 20 min ago` | as P10 | as P10 | as P10 | as P10 | `Bluetooth not responding` (ALERT, bold) / `Restart the watch` (LABEL, bold) |
+| P16 | P2 with two chosen BMSes | as P2 | as P2 | as P2 | as P2 | as P2 | as P2; name `JBD-SP16S020-L8S` (LABEL) |
 
 Protection labels, by the lowest set bit: 0 `Cell overvoltage`, 1 `Cell
 undervoltage`, 2 `Pack overvoltage`, 3 `Pack undervoltage`, 4 `Charge
@@ -519,7 +611,25 @@ cold`, 8 `Charge overcurrent`, 9 `Discharge overcurrent`, 10 `Short
 circuit`, 11 `BMS chip error`, 12 `Outputs locked`. The action names the
 switched-off output: `Discharge off`, `Charge off`, or `Outputs off`. With
 an output off and no protection bit, the foot is the output in ALERT and
-the action is null.
+the action is null. A protection alert outranks STUCK's lines.
+
+**Details page, `Pages.details`:** the dot and top line as on the main
+page; the ring as on the main page; values in the SoC's color.
+
+| # | Input | temperatures | capacity | cycles | balancing | charge, discharge |
+|---|---|---|---|---|---|---|
+| E1 | LIVE: SoC 80, remaining 10040, nominal 14000, cycles 16, balancing 0, 8 cells, temperatures 357, 334, 337, both outputs on | `35.7 · 33.4 · 33.7 °C` | `100.4 / 140.0 Ah` | `16` | `Off` | `On`, `On` |
+| E2 | E1 with balancing bits `0b10100` | as E1 | as E1 | as E1 | `Cells 3, 5` | as E1 |
+| E3 | TRYING, no reading | `connecting` true; nothing else | | | | |
+| E4 | E1 with temperature -52 and charge off | `-5.2 · 33.4 · 33.7 °C` | as E1 | as E1 | as E1 | `Off`, `On` |
+
+**BMS list, `Pages.list`:**
+
+| # | Input | rows | empty, empty2 |
+|---|---|---|---|
+| L1 | No entries, not waited | none | `Searching...` (LABEL), none |
+| L2 | `JBD-SP04S034-L4S` -81; `JBD-SP16S020-L8S` -58, current | `JBD-SP16S020-L8S`, `-58 dBm · current`, current; `JBD-SP04S034-L4S`, `-81 dBm` | none |
+| L3 | No entries, waited | none | `No BMS found` (white), `Still searching` |
 
 ### S4: Glance states
 
@@ -528,12 +638,14 @@ Each row is the `GlanceModel` that `Glances.glance` returns, for the BMS named
 
 | # | Input | bar | soc | rate | triangle, line | age |
 |---|---|---|---|---|---|---|
-| G1 | Step 2 | 35, orange full | `35%` white | `-6.0%/h` | down violet, `5 h 47 min left` white | `Updated 20 min ago` |
+| G1 | Step 2 | 35, green full | `35%` white | `-6.0%/h` | down violet, `5 h 47 min left` white | `Updated 20 min ago` |
 | G2 | Step 5 | 21, orange muted | `21%` muted | `-2.0%/h` | down violet muted, `10 h 20 min left` muted | `Updated 4 h ago` |
 | G3 | 20 min after step 8 | 65, green full | `65%` white | `+16.0%/h` | up blue, `Full in 2 h 10 min` white | `Updated 20 min ago` |
 | G4 | Step 9 | 100, green muted | `100%` muted | null | none, `Full` blue muted | `Updated 8 h ago` |
-| G5 | X2 at 23:00 | 12, gray | `12%` gray | null | none, `Projected empty at 21:42` gray | `Last seen 3 h ago` |
-| G6 | Nothing saved | none | none | none | none | none; title null, empty `No BMS yet` |
+| G5 | X2 at 23:00 | 0, track only | `0%` muted | null | none, `Empty` violet muted | `Updated 3 h ago` |
+| G6 | Step 10 | 100, gray | `100%` gray | null | none, `Full` gray | `Last seen 12 h ago` |
+| G7 | Nothing chosen | none | none | none | none | none; title null, empty `No BMS yet` |
+| G8 | Chosen, empty cycle | none | none | none | none | none; title the name, empty `No data yet` |
 
 ### S5: Layout
 
@@ -545,14 +657,20 @@ Roboto line heights are 1.17 times them (`source/UsageGlance.mc`).
 |---|---|
 | Ring | center (227, 227), radius 205, stroke 16, round caps, 270° from 135° clockwise, open at the bottom |
 | Name | center x, baseline 76, 21 px, semibold |
-| Top line | center x, baseline 97, or 110 under a name; 24 px; `Live` 26 px with a 7 px dot 31 px left of center |
+| Top line | baseline 97, or 110 under a name; 24 px, `Live` 26 px; the dot, radius 7, centered 9 px above the baseline and 14 px left of the text, with the dot and the text centered together on x 227 |
+| Connecting | center x, baseline 240, 34 px medium, LABEL |
 | SoC | center x, baseline 240, 124 px semibold; `%` 58 px after it |
 | Word line | baseline 294, 28 px medium, centered as a whole with the triangle 22 px to its left; triangle 14 px |
 | Word alone | center x, baseline 318, 44 px medium |
 | Line 2 | center x, baseline 342, 30 px |
 | Foot | center x, baseline 392, 23 px |
 | Action | center x, baseline 420, 21 px |
-| Page dots | x 46, 22 px apart, centered on y 227; current 6 px radius white, others 4 px `0x55555B` |
+| Page dots | x 46, 22 px apart, centered on y 227; current 6 px radius white, others 4 px `0x55555B`; always 2, on the main and Details pages |
+| Details | each item a label, 19 px LABEL, centered over a value, 26 px medium, 30 px lower: Temperatures at (227, 150), Capacity at (227, 214), Cycles at (160, 278) and Balancing at (294, 278), Charge at (160, 342) and Discharge at (294, 342); the ring as on the main page |
+| List title | `Choose a BMS`, center x, baseline 92, 24 px semibold, LABEL |
+| List rows | up to 3, the first at y 120, 90 px apart: a rectangle at x 62, 330 × 80, radius 16, fill ROW, the current row with a 2 px ROW_CURRENT outline; the name at baseline +35, 25 px medium, white; the signal at baseline +64, 20 px, LABEL |
+| List empty | center x, baseline 232, 32 px medium; the second line at baseline 268, 22 px, LABEL |
+| List hint | `START scans again`, center x, baseline 410, 20 px, LABEL |
 | Glance title | x 8, baseline 34, 22 px semibold |
 | Glance bar | x 8, y 58, 196 × 12, radius 6 |
 | Glance SoC | x 218, baseline 72, 32 px semibold |
@@ -566,13 +684,29 @@ Roboto line heights are 1.17 times them (`source/UsageGlance.mc`).
   `6 h 7 min left` under 24 h, and `13 h left` when the minutes are 0;
   `2 d 3 h left` from 24 h, and `2 d left` when the hours are 0.
 - Time to full: `Full in 2 h 30 min`, with the same rules.
-- Ages per D11. Clock times follow the watch's 12-hour or 24-hour setting.
+- Ages per D11. No clock times: WP15 deletes `Format.clock`.
 - Volts and amps with two decimals, amps without a sign: `26.08 V · 7.54 A`.
 - Rates with one decimal and a sign: `-6.0%/h`, `+16.0%/h`.
+- Temperatures with one decimal, joined by ` · `, then ` °C`:
+  `35.7 · 33.4 · 33.7 °C`; below zero, `-5.2`.
+- Capacity with one decimal: `100.4 / 140.0 Ah`.
+- Balancing: `Off` with no bit set, otherwise `Cells ` and the cell numbers
+  joined by `, `: `Cells 3, 5`. Only bits below the cell count count.
+- Signal: `-58 dBm`; the current row adds ` · current`.
+- Percent for the glance and complication: `80%`.
 
 ## Work packages
 
+WP1 to WP7 are done. The rest run in this order: WP13, WP14, WP15, WP16,
+WP17, WP8, WP9, WP10, WP11, WP18, WP12. A rework WP deletes the tests its
+change makes obsolete in the same commit, and its report names each one;
+its gate is `failed=0, errors=0`, not a fixed count.
+
 ### WP1: Scaffold and gates
+
+**Done** at `60740f1`, with fix `f38131e`. WP13 and WP18 change its jungles
+and manifest.
+
 
 **Scope:** `manifest.xml`, `monkey.jungle`, `mock.jungle`, `Makefile`,
 `.gitignore` additions, `resources/` (strings, the launcher icon, empty
@@ -602,6 +736,9 @@ the simulator with `make sim`.
 **Tests:** one smoke test, run and passed through `make test`.
 
 ### WP2: JBD protocol
+
+**Done** at `4a7cf4f`, with fix `58c67e6`. WP13 extends `Reading`.
+
 
 **Scope:** `source/Jbd.mc` (the `Jbd` module, `FrameBuffer`, and `Reading`)
 and `source-mock/JbdTest.mc`.
@@ -639,6 +776,11 @@ and `source-mock/JbdTest.mc`.
   `"A4:C1:37:AA:BB:CC"`; 3 bytes of data give null.
 
 ### WP3: BLE link and probe
+
+**Done** at `5e66b57`, with fixes `199ee58`, `3c39611`, `d2c09e2`, and
+`42430e1`, and probe v2 at `713001c`. WP13 changes the listener and retires
+the probe.
+
 
 **Scope:** `source/Link.mc` (the typedefs), `source/BleLink.mc` `(:live)`,
 `source-probe/` (a probe view and its delegate), `probe.jungle`, the
@@ -699,6 +841,10 @@ no name, both, neither, and a name that only contains `JBD-`.
 
 ### WP4: Snapshots, cycles, and estimates
 
+**Done** at `df32618`, with fixes `cae7a10` and `bb498c6`. WP14 adds Empty
+and the 12 h stop.
+
+
 **Scope:** `source/Cycle.mc` and `source-mock/CycleTest.mc`.
 
 **After:** the WP4 building blocks, implementing R1, R3, R9, R17, R18, R19,
@@ -735,6 +881,10 @@ min gray; a charging projection full within 60 min in full color.
 
 ### WP5: Text and colors
 
+**Done** at `6f34eca`, with fix `50ac0ab`. WP15 changes the zones and adds
+formats.
+
+
 **Scope:** `source/Format.mc`, `source/Palette.mc`, and their tests.
 
 **After:** the WP5 building blocks, with the formats in S6 and the colors in
@@ -746,6 +896,9 @@ clock forms at 00:00, 09:42, and 12:00; `rate` signs and rounding; every S1
 cell; zone boundaries at SoC 14, 15, 40, and 41.
 
 ### WP6: Page and glance models
+
+**Done** at `78a66cc`, with fix `ac3348d`. WP17 rewrites the models.
+
 
 **Scope:** `source/Status.mc`, `source/PageModel.mc`,
 `source/GlanceModel.mc`, and their tests.
@@ -760,6 +913,9 @@ the row names.
 
 ### WP7: Saved BMSes
 
+**Done** at `da639ae`, with fix `46bf45e`. WP16 reworks the store.
+
+
 **Scope:** `source/Stored.mc`, `source/BmsStore.mc`, and
 `source-mock/BmsStoreTest.mc`.
 
@@ -773,32 +929,165 @@ handle; the ninth add refused; rename; forget with and without `last`;
 the glance fallback; a corrupt `bmses` or `cycle-<key>` loading as empty;
 `BMS <n>` naming. Tests use string handles.
 
-### WP8: Session
+### WP13: Link contract, Details decode, and probe retirement
 
-**Pending:** this section is rewritten after the second round of probe
-rulings. R12, R13, and R28 to R32 replace its connection steps, its
-timeouts, and the tests that check them.
+**Scope:** `source/Jbd.mc`, `source/Link.mc`, `source/BleLink.mc`,
+`source/App.mc`'s probe `getInitialView`, `source-mock/JbdTest.mc`,
+`monkey.jungle`, `mock.jungle`, the `Makefile`'s probe target, and the
+deletion of `source-probe/` and `probe.jungle` (D30).
+
+**After:** the WP13 building blocks.
+
+- `decodeBasic` fills D34's fields: the cycle count at payload offset 8;
+  the balancing bits from the words at 12 (cells 1 to 16) and 14 (cells 17
+  to 32, shifted up 16); the cell count at 21; the N temperatures from 23,
+  each `raw - 2731`. A payload shorter than 23 + 2N gives null; bytes after
+  the temperatures are ignored (this BMS sends 9).
+- `addressFrom` and its tests go.
+- `LinkListener` is the WP13 interface. `BleLink` reports
+  `onRegistered(status == STATUS_SUCCESS)` from `onProfileRegister`,
+  `onScanState(state == SCAN_STATE_SCANNING, status == STATUS_SUCCESS)`
+  from `onScanStateChange`, and `onFound(name, rssi, result)` for each
+  result `Links.keeps` accepts, with `getRssi()`. `connect` never stops the
+  scan. Protected hooks that only the probe used become private or go
+  (D21).
+- The probe is gone: no `source-probe/`, `probe.jungle`, `probe` target,
+  or `(:probe)` code, and the jungles drop `probe` from their exclusions.
+
+**Tests, red first:** the protocol's test vector decodes 2 sensors as 203
+and 215 and 15 cells; a frame with balancing words `0x0014` and `0x0001`
+decodes `0x00010014`; a raw temperature of 2679 decodes -52; a payload one
+byte short of its N temperatures gives null; a 38-byte payload with 3
+temperatures and 9 trailing bytes decodes.
+
+**Acceptance:** gates 1 to 3 pass; gate 4 no longer exists.
+
+### WP14: Empty and the 12 h stop
+
+**Scope:** `source/Cycle.mc`, `source-mock/CycleTest.mc`, and, only so the
+build stays green, the lines of `source/PageModel.mc` and
+`source/GlanceModel.mc` that read `runOut` or `runOutAt`, with their tests.
+
+**After:** the WP14 building blocks, implementing R9, R17, R19, R21, R34,
+D23, D24, D25, and D32.
+
+- `STATE_EMPTY` is appended to `State`, and `fromArray` accepts it.
+- `stateOf`, as R34's table: below -50 is Empty at SoC 0 and Discharging
+  above it; from -50 to +50 is Full at SoC 99 or more, Empty at 0, and
+  Disconnected between; above +50 is Full at 99 or more and Charging below.
+- `estimate`: the elapsed time is capped at 12 h, and `stopped` is true from
+  exactly 12 h. Full, Empty, and Disconnected project flat. A discharging
+  projection that reaches empty is Empty with SoC 0; a charging one that
+  reaches full is Full with SoC 100; both have null watts, time left, and
+  rate per hour. A stopped estimate keeps what the projection had at 12 h,
+  with null watts, time left, and rate per hour.
+- `tierOf`: gray when stopped; otherwise full color under 60 min and muted
+  from 60 min.
+- In `PageModel.mc` and `GlanceModel.mc`, a stopped estimate shows its
+  state word alone in gray with no `at <time>` and no `Projected empty at`
+  or `No estimate after 12 h` line; WP17 rewrites both files.
+
+**Tests, red first:** each step of S2 as its own test, with step 10's new
+row; X1 to X6; 11 h 59 min since the last snapshot still muted and 12 h
+gray; an Empty reached within 60 min in full color; `fromArray` accepting
+state 4 and rejecting 5. The tests that asserted `RUN_OUT_EMPTY`,
+`runOutAt`, or a run-out line go.
+
+### WP15: Zones, Details formats, and dot colors
+
+**Scope:** `source/Format.mc`, `source/Palette.mc`, and their tests.
+
+**After:** the WP15 building blocks, S1, and S6. `Palette.zone` uses the
+30% and 10% boundaries, and `Palette.state` gives Empty the Discharging
+colors. `Format.clock` and its tests go. `ACTION` and `LIVE_DOT` stay
+until WP17 removes their last use.
+
+**Tests, red first:** zone boundaries at SoC 9, 10, 30, and 31; every S1
+cell, including Empty's; `temperatures` with one, three, and a negative
+value; `capacity` at 100.4 / 140.0 and 0.0 / 140.0; `balancing` with no
+bit, bits 3 and 5, and a bit above the cell count; `onOff`; `signal` at -58
+and -100; `percent` at 0, 8, and 100.
+
+### WP16: Chosen BMSes
+
+**Scope:** `source/Stored.mc`, `source/BmsStore.mc`, and
+`source-mock/BmsStoreTest.mc`.
+
+**After:** the WP16 building blocks, with D6, D29, and R39. `bmses` is kept
+most recently used first; `setCurrent` writes `last` and moves the BMS to
+the front; `choose` matches by `equals`, else takes a new counter key, and
+at a ninth BMS drops the last one in the list with its `scan-` and
+`cycle-` keys. `Stored.glanceSource` returns the current BMS only. `add`,
+`forget`, `lastKey`, and `setLast` go, with their tests.
+
+**Tests, red first:** choosing the same handle twice keeps one key and takes
+the second name; a ninth choice drops the least recently used and its keys;
+`setCurrent` reorders; `keyOf` finds an equal handle and returns null
+otherwise; `currentKey` null for a key that isn't saved; `glanceSource` null
+with nothing chosen.
+
+### WP17: Page, Details, list, and glance models
+
+**Scope:** `source/Status.mc`, `source/PageModel.mc`,
+`source/GlanceModel.mc`, `source/Palette.mc`'s `ACTION` and `LIVE_DOT`,
+and their tests.
+
+**After:** the WP17 building blocks, R14, R16, R24, R27, R31 to R38, and
+D28. `Pages.page`, `Pages.details`, `Pages.list`, and `Glances.glance` are
+pure, and nothing the glance reaches refers to `Reading`, `Status`, or
+`Pages`. While a reading exists, the SoC and watts come from it, the state
+from D16, and the time left from the cycle with `live` appended (R4), in
+LIVE, TRYING, LOST, and STUCK alike; the dot says which.
+
+**Tests, red first:** one test per row of S3 (P1 to P16, E1 to E4, L1 to L3)
+and S4 (G1 to G8), asserting every field the row names. The old rows'
+tests go.
+
+### WP8: Session
 
 **Scope:** `source/BmsSession.mc`, `source-mock/FakeLink.mc` `(:test)`,
 a fake clock in the tests, and `source-mock/BmsSessionTest.mc`.
 
-**After:** the WP8 building blocks, running R1, R6, R13, R14, R16, D7, D8,
-and the design's connection steps: connect (saved handle) or scan, then
-enable notifications, then poll `REQUEST_BASIC` every 5 s, one request at a
-time, feeding chunks through a `FrameBuffer`. The mean current averages
-every reading's current. A reply missing for 2 s is resent up to 3 times,
-then the session releases the link and reports `STATUS_LOST`. A connect
-that doesn't complete in 15 s releases the link and reports
-`STATUS_NOT_FOUND`. A scan reports `STATUS_SCANNING` and ends after 10 s: `STATUS_NONE_FOUND` when
-nothing is saved, otherwise it connects to the page's BMS if found or
-reports `STATUS_NOT_FOUND`.
+**After:** the WP8 building blocks, running R1, R13, R16, R28 to R30, R32,
+R33, R35, R36, D7, D8, and D31.
 
-**Tests, red first:** with `FakeLink`, which records calls and lets the test
-fire callbacks, and a fake clock: first run through scanning, found,
-connecting, and live; reconnecting a saved BMS with no scan; each timeout;
-three resends, then `STATUS_LOST` and a release; the 60 s save; `close`
-appending the snapshot; a page switch releasing one BMS before connecting
-the next; START while live; a protection bit passing through `reading()`.
+- `resume` scans. A result whose handle `keyOf` maps to the current key
+  connects at once; otherwise, 2 s after the scan started, the most
+  recently used chosen BMS heard so far connects (R36). Unchosen results
+  are ignored outside the list. The scan stops only after `onConnected`.
+- Once connected: enable notifications, then poll `REQUEST_BASIC` every
+  5 s, one request at a time, each from the previous write's callback,
+  feeding chunks through a `FrameBuffer`. A reply missing for 3 s is
+  resent, until a reply comes or the link reports a disconnect. The mean
+  current averages every reading's current.
+- Status: LIVE while replies arrive; TRYING while searching or connecting,
+  and from the second missed reply in a row; LOST 10 s after trying began
+  (D8); STUCK when `onRegistered` or `onScanState` doesn't come within 5 s
+  of the request, or comes with `ok` false. A reply returns to LIVE.
+- A disconnect keeps the pairing: no release, no new scan; the watch's own
+  reconnect calls `onConnected`, which re-enables notifications and resumes
+  polling in the same session (D31).
+- Going live calls `setCurrent`. Every 60 s while live the session saves the
+  cycle with its snapshot appended (D7); `suspend`, `close`, `openList`,
+  and choosing another BMS save it and release the link.
+- The list: `openList` releases and scans, collecting every result
+  `Links.keeps` accepted, merged by `equals`, with its latest RSSI (D35);
+  `rescan` clears the rows and scans again; `choose` calls `store.choose`
+  with the row's name and handle, closes the list, and connects to that
+  handle with the scan still on; `closeList` resumes the search for the
+  current BMS. `listWaited` is true 10 s into a scan with no row.
+
+**Tests, red first:** with `FakeLink`, which records calls and lets the
+test fire callbacks, and a fake clock: resume, hear the current BMS,
+connect, notifications, live; hear only another chosen BMS and switch at
+2 s; hear an unchosen one and stay TRYING, then LOST at 10 s; the scan
+stopping only after `onConnected`; a reply after one resend; two misses
+turning TRYING, then LOST, and a reply turning LIVE; a disconnect and the
+watch's reconnect continuing one session; a missing `onScanState` turning
+STUCK at 5 s; `suspend` saving and releasing; the 60 s save; `openList`
+releasing, rows merged and sorted, `rescan` clearing, `choose` connecting
+with the scan on; `listWaited` at 10 s; a protection bit passing through
+`reading()`.
 
 ### WP9: Mock link and scenarios
 
@@ -807,30 +1096,41 @@ scenarios and `jsonData.xml`, the mock app's link factory, and the
 Makefile's scenario list.
 
 **After:** `MockLink` replays the scenario chosen by `mockScenario`: the
-BMSes it finds, the frames it answers with as hex strings, the delays, and
-the snapshots to seed into Storage first, so stale and run-out pages show
-without waiting. Seeded times are offsets from launch, such as "20 min
-ago", so a scenario looks the same on any day. Scenarios 0 to 14 are the
-rows of S3 in order; 15 to 20 seed Storage for the rows of S4 in order, for
-the glance.
+BMSes it finds with their RSSI, the frames it answers with as hex strings
+(with WP13's Details fields), the delays, the chosen BMSes, and the
+snapshots to seed into Storage first. Seeded times are offsets from
+launch, such as "20 min ago", so a scenario looks the same on any day.
+Scenarios 0 to 15 are S3's P1 to P16, 16 to 19 are E1 to E4, 20 to 22 are
+L1 to L3, and 23 to 30 seed Storage for S4's G1 to G8, for the glance.
 
 **Tests, red first:** each scenario file loads and parses; one scenario's
-replay hands a listener the frames in order.
+replay hands a listener the found BMS and the frames in order.
 
-### WP10: App view and input
+### WP10: App views, input, and lifecycle
 
-**Scope:** `source/BatteryView.mc`, `source/BatteryDelegate.mc`, the
-forget menu, and the app's timer, session wiring, and page switching in
-`App.mc`.
+**Scope:** `source/BatteryView.mc`, `source/BmsListView.mc`,
+`source/BatteryDelegate.mc`, the list's delegate, and the app's timer,
+session wiring, and lifecycle in `App.mc`.
 
-**After:** the view draws a `ScreenModel` with S5's layout and S1's colors.
-The delegate maps a tap to `retry`, START to `scan`, a swipe to a page
-change, holding BACK to the forget menu, and BACK to closing (R6, R14,
-R15). The timer follows D3. `App.onStop` calls `session.close()`, so the
-BMS is released however the app ends.
+**After:** the main and Details pages draw `ScreenModel` and `DetailsModel`
+with S5's layout and S1's colors; the list draws `ListModel`. Input follows
+R6, R14, and R33: START opens the list from either page; a swipe switches
+between the main and Details pages; BACK on Details returns to the main
+page, and on the main page closes the app; in the list, a tap on a row
+chooses, START rescans, swipes scroll, and BACK returns. Taps on the pages
+do nothing; behavior callbacks return false so `onTap` and `onKey` act
+(probe question 3). With nothing chosen, the app opens on the list.
+`onActive` calls `session.resume()`, `onInactive` `session.suspend()`, and
+`onStop` `session.close()` (R28). The timer follows D3.
 
 **Acceptance:** a screenshot of every S3 scenario, compared by the
-orchestrator with the mockup; no text clipped by the round screen.
+orchestrator with the mockup; no text clipped by the round screen. Then the
+owner's watch test of the release build, recorded as errata: connecting in
+about 1 to 2 s; the list with live signal; `onInactive` firing when the
+always-on watch face takes over (R28); the first pairing's system dialog,
+with a BMS the watch hasn't paired, not releasing the BMS mid-pairing; a
+drop and the watch's reconnect; the red dot with the phone app holding the
+BMS.
 
 **Tests:** layout arithmetic without drawing calls gets unit tests.
 
@@ -841,8 +1141,34 @@ orchestrator with the mockup; no text clipped by the round screen.
 **After:** the glance draws a `GlanceModel` from `Stored.glanceSource()`
 with S5's layout, inset 17.5% on the right like token-pressure's glance.
 
-**Acceptance:** screenshots of each S4 state, from scenarios 15 to 20; the glance's peak memory from
-the simulator's **View Memory**, measured and reported, below 60 kB.
+**Acceptance:** screenshots of each S4 state, from scenarios 23 to 30; the
+glance's peak memory from the simulator's **View Memory**, measured and
+reported, below 60 kB.
+
+### WP18: Complication and background service
+
+**Scope:** `source/Complication.mc`, a `(:background)` service delegate,
+`resources/` for the complication and its SVG icon, the manifest's
+permissions and `minApiLevel`, `(:background)` annotations on the code the
+service reaches, the app's publish calls, and their tests.
+
+**After:** R40 and D33. The manifest adds the `Background` and
+`ComplicationPublisher` permissions and sets `minApiLevel` 4.2.3. The
+resource declares complication 0 per D33. The app publishes
+`Complication.value` for the current BMS, with the live snapshot appended,
+after every reading. The app registers a temporal event every 15 min; the
+service computes the value from `Stored.glanceSource()` and publishes it,
+with no Bluetooth (R7).
+
+**Acceptance:** in the simulator, a triggered temporal event publishes the
+value, observed through a watch face that subscribes or the simulator's
+complication view; the background's peak memory measured and reported.
+The SDK doesn't say whether a background service may publish; if it can't,
+the report says how it fails, and the glance publishes instead when it
+draws, as the owner ruled.
+
+**Tests, red first:** `Complication.value` for S4's G1 (`35%`), G4
+(`100%`), G5 (`0%`), and null for G6, G7, and G8.
 
 ### WP12: Release and README
 
@@ -851,7 +1177,8 @@ the simulator's **View Memory**, measured and reported, below 60 kB.
 
 **After:** `make sideload` builds a release `.prg` with `-r` and opens
 OpenMTP, as token-pressure's does. The README covers building, installing,
-adding the glance, and the first scan. `docs/watch-test.md` is the owner's
+adding the glance, choosing the first BMS, and showing the complication on
+Glance Ultra or a Face It face. `docs/watch-test.md` is the owner's
 acceptance checklist on the watch, one line per owner ruling that a watch
 can show.
 
@@ -863,11 +1190,13 @@ can show.
 - `docs/design.md`, `docs/plan.md`, and `docs/screens.html`.
 - The token-pressure repository.
 - Any BMS command other than R26's read, and any write to the BMS.
-- A background service, other devices in the manifest, or a permission
-  other than `BluetoothLowEnergy`.
+- A background service outside WP18, other devices in the manifest, or a
+  permission other than `BluetoothLowEnergy`, and WP18's `Background` and
+  `ComplicationPublisher`.
 - The gate semantics: the warning check, the test summary checks, and the
   timeout.
-- The Storage keys and formats, once WP7 lands.
+- The Storage keys and formats, apart from WP14's new state and WP16's
+  ordering of `bmses`.
 - The signing key.
 
 ## Errata
@@ -1233,3 +1562,26 @@ The owner accepted every recommendation:
   shows any third-party complication through a `Custom Complication`
   setting, with the value "shown as is". So the app publishes a short
   string, such as `80%`, rather than a number and a unit.
+
+### 22 October 2026, the plan follows the redesign
+
+The owner approved the revised design and screens. The orchestrator
+rewrote the plan to match, in place:
+
+- **Register:** R6, R7, R9 to R11, R14, R15, R17, R19, R24, R27, R31, and
+  R32 now state the redesign; R33 to R40 are new. D1, D6, D8, D10, D17,
+  D19 to D21, and D23 to D29 changed; D30 to D35 are new: the probe's
+  retirement, a session spanning a restored drop, the 12 h boundary, the
+  complication's details, the Details fields, and the list's rows.
+- **Building blocks:** the Link listener, `Reading`, `State`, `Estimate`,
+  `Format`, `Palette`, `Status`, the page, Details, list, and glance
+  models, the store, the session, and the complication, each marked with
+  the WP that brings it in.
+- **Spec tables:** S1's zones and new colors; S2's step 10, X2, and X4
+  recomputed by script under the new rules, with X5 and X6 added; S3
+  rewritten with the main page, Details, and list rows; S4 recomputed;
+  S5 and S6 extended.
+- **Work packages:** WP1 to WP7 are marked done. WP13 to WP17 rework the
+  built code before the session; WP8 to WP11 are rewritten; WP18 adds the
+  complication. The order is WP13, WP14, WP15, WP16, WP17, WP8, WP9, WP10,
+  WP11, WP18, WP12.
