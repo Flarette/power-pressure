@@ -92,7 +92,7 @@ class PowerPressureApp extends Application.AppBase {
 
     (:glance)
     function getGlanceView() as [GlanceView] or [GlanceView, GlanceViewDelegate] or Null {
-        return [new PlaceholderGlance()];
+        return [new BatteryGlance()];
     }
 
     // R28: coming back scans again, for the list if it's on screen, as suspend closed it.
