@@ -1785,3 +1785,26 @@ rewrote the plan to match, in place:
   `suspend` closes the list; and only the list view's drawing calls
   `listEntries()`, so a tap indexes the order that was drawn. WP10 also
   constructs WP8's `SystemClock` and adds the live `makeLink()`.
+
+### 22 October 2026, WP8 review
+
+- **The scan-state deadline (R32), settled with Codex.** Each scan-state
+  request starts its own 5 s wait. A confirmation, ok, of the latest
+  requested state ends every wait; one of an earlier state ends the oldest
+  wait, so the deadline moves to the next request. STUCK comes when the
+  oldest wait still open reaches 5 s. Resetting at every request would let
+  quick suspend and resume postpone STUCK forever; keeping the first
+  request's time after it was answered would flag a watch that answers
+  each request within 5 s. This replaces the WP8 erratum's "waits only for
+  the latest requested state".
+- **Fixup for WP8:** a failed confirmation ends its wait, so a later reply
+  that clears STUCK isn't followed by a second STUCK; START re-requests a
+  scan whose start failed; the list's `current` comes from
+  `store.currentKey()`, not the BMS being connected to; a saved BMS whose
+  advertisement reports a different, non-null name is renamed, keeping
+  its place (D18); and tests cover 60 s saves across regular 5 s replies,
+  distinct advertised and stored handles (R13), and timer values across
+  the signed rollover.
+- **`SystemClock` in WP8, accepted.** The live build can't compile the
+  session's clock calls without a class that defines them; WP10
+  constructs it.
