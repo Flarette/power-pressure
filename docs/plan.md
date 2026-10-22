@@ -1201,3 +1201,19 @@ The owner accepted every recommendation:
   shows `Full` (R21).
 - Open, put to the owner with the revised screens: what the gray screen
   shows 12 h after the last snapshot, Empty's thresholds, and its color.
+
+### 22 October 2026, Empty, the 12 h stop, zones, and a complication
+
+- **Q18:** at 12 h the projection stops where it was and turns gray, with
+  the state word alone.
+- **Q19:** `Empty` is 0% while not charging; charging at 0% stays
+  `Charging`.
+- **Q20:** `Empty` is violet, the discharging color.
+- **New zones, from the owner (replaces R10):** the ring is red below 10%,
+  orange from 10% to 30%, and green above 30%.
+- **New, from the owner: a complication that publishes the SoC,** so a
+  watch face can show it. The SDK supports it on the Venu 3 (API 4.2.0):
+  a device app may publish up to four complications, with the
+  `ComplicationPublisher` permission and a `complications` resource. Only
+  watch faces and Face It can show them. How the value stays current
+  between app opens, and what it shows after 12 h, go back to the owner.
