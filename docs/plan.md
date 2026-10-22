@@ -152,6 +152,7 @@ review.
 | D35 | The list's rows are the advertisements `Links.keeps` accepts, merged by `equals`, each with the signal of its latest advertisement, sorted strongest first. Three rows fit; swipes scroll. |
 | D36 | A stopped estimate's word stands alone on its line, larger and centered (`alone` true), whatever its state: R17's "the state word alone" means what it means in R19 and R34, R27's layout. A stopped `Discharging` or `Charging` page has no triangle, watts, or line 2. |
 | D37 | The store's order is use, and use is going live: a newly chosen BMS goes last, a re-chosen one keeps its place and its saved handle, and only `setCurrent` reorders. `setCurrent` with an unsaved key changes nothing. A ninth choice drops from the end until 8 remain, then adds the new one. A key that leaves the list, or a counter key handed to a new BMS, never stays in `last`. |
+| D38 | `Format.capacity` rounds each value from 10 mAh to the nearest 0.1 Ah, half up, as `nearest` does for durations: 10044 reads `100.4`, 10045 reads `100.5`. |
 
 ## Environment
 
@@ -1015,6 +1016,9 @@ state 4 and rejecting 5. The tests that asserted `RUN_OUT_EMPTY`,
 
 ### WP15: Zones, Details formats, and dot colors
 
+**Done** at `fda36d9`, with an orchestrator test for balancing bits 3 and
+5 to follow.
+
 **Scope:** `source/Format.mc`, `source/Palette.mc`, and their tests, and
 the zone colors that `source-mock/PageModelTest.mc` and
 `source-mock/GlanceModelTest.mc` expect where the new boundaries change
@@ -1686,3 +1690,15 @@ rewrote the plan to match, in place:
   without going live. The fix clears `last` in both cases. Tests: the drop
   and an orphaned `last`; a list longer than 8; and `glanceSource` with a
   current BMS that isn't first.
+
+### 22 October 2026, WP15 landed
+
+- **WP15 landed at `fda36d9`.** Codex found no correctness defect.
+- **Capacity rounding (D38).** WP15 rounded capacity half up without
+  asking, as S6 gives only one decimal. Accepted and recorded as D38.
+- **Balancing bits 3 and 5.** WP15 read the entry's "bits 3 and 5" as S6's
+  `Cells 3, 5`, which under D34 is bits 2 and 4. That's right for S6; the
+  orchestrator adds the literal case, `0x28` reading `Cells 4, 6`, after
+  WP17 commits.
+- **The 32-cell cap.** Accepted: D34 numbers cells 1 to 32, and a shift of
+  32 or more would wrap.
