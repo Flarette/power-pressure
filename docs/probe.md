@@ -1,5 +1,8 @@
 # Probe checklist
 
+Retired: WP13 removed the probe and `make probe` (D30). The answers are in the
+plan's errata, and git keeps the probe's code.
+
 The probe is a build of Power Pressure that measures what the simulator can't: how the Venu 3
 scans for, connects to, and reads the BMS, and how the watch handles input and closes apps. It's
 never shipped. You run it on the watch in five short runs, write down the log lines this page

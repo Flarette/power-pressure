@@ -316,7 +316,7 @@ function tierMutesAt11h59MinAndGraysAt12h(logger as Logger) as Boolean {
     return CycleCases.flat(logger, cycle, capped, 21, STATE_DISCHARGING, true, TIER_GRAY) && ok;
 }
 
-// R34: Empty projects flat, even with a discharging current from the dead band's edge.
+// R34: Empty projects flat, even with a discharging current outside the dead band.
 (:test)
 function estimateProjectsEmptyFlat(logger as Logger) as Boolean {
     var empty = CycleCases.snapshot(CycleCases.at(0, 9, 0), 0, 0, -100, 2240);
