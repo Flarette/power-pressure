@@ -224,8 +224,8 @@ complications, and watch faces subscribe to them.
 
 | Field | Value |
 |---|---|
-| Value | The SoC the glance would show, as a number: the live reading while live, the projection otherwise |
-| Unit | `%` |
+| Value | The SoC the glance would show, as a short string such as `80%`: the live reading while live, the projection otherwise. No value from 12 h after the last snapshot. |
+| Unit | None; the `%` is in the string |
 | Long label | `Battery SoC` |
 | Short label | `BATT` |
 | Icon | The launcher icon's battery, as a 40 × 40 SVG |
@@ -234,16 +234,21 @@ complications, and watch faces subscribe to them.
 It's also the glance's preview in a glance folder. A watch face that
 supports it can launch the app when you hold the complication.
 
-Open, with the owner:
-
-- How the value stays current between app opens. The app publishes while
-  it's open. A background service woken every 15 min could republish the
-  projection from Storage with no Bluetooth; the SDK doesn't say whether a
-  background service may publish, so that needs a test.
-- What it shows from 12 h after the last snapshot, when the page turns
-  gray. A watch face can't gray a number out.
-- Which watch faces show it. The SDK names Connect IQ watch faces and Face
-  It; it doesn't say whether Garmin's built-in faces do.
+- **Staying current.** The app publishes with every reading while it's
+  open. Between opens, a background service woken every 15 min republishes
+  the projection from Storage. It never uses Bluetooth, so it doesn't block
+  the phone app. The SDK doesn't say whether a background service may
+  publish complications; the first build checks, and without it the value
+  updates only when the app or the glance runs.
+- **After 12 h** the page turns gray, but a watch face can't gray a number
+  out, so the complication publishes no value.
+- **A string, not a number.** The owner's watch face, Glance Ultra, shows a
+  third-party complication's value as is, so the app publishes `80%` rather
+  than `80` and a unit. Face It shows a string unchanged too, and is the
+  test face.
+- **Watch faces.** The SDK names Connect IQ watch faces and Face It as the
+  faces that can show it; it doesn't say whether Garmin's built-in faces
+  can.
 
 ## Finding the BMS
 
@@ -615,7 +620,7 @@ Still to check, in WP8's test on the watch:
 | The address as the key | The watch doesn't receive the manufacturer data that carries it (decision 12). |
 | A message for each cause, such as the phone app holding the BMS | The watch can't tell the causes apart, and the messages don't fit (decision 25). |
 | One page per BMS, swiping to switch | The list and switching by itself make the swipe free for detail pages (decision 27). |
-| Background refresh every 5 minutes or more | Costs watch battery and briefly blocks the phone app each time (decision 7). |
+| Background Bluetooth refresh every 5 minutes or more | Costs watch battery and briefly blocks the phone app each time (decision 7). |
 | `~` on estimates | Color already marks old data, and the extra glyph adds noise. |
 | A ring colored by direction | The ring shows how much is left; the center text already shows the direction. |
 | Gray after a fixed 6 h | What matters is how long the battery lasts, not how long a blackout lasts (decision 34). |
@@ -628,7 +633,7 @@ Still to check, in WP8's test on the watch:
 
 | Item | Reason |
 |---|---|
-| Background refresh | Kept out to save watch battery; revisit if estimates prove too coarse. |
+| Background Bluetooth refresh | Kept out to save watch battery; revisit if estimates prove too coarse. |
 | Cell voltages and more detail pages | Need a second request; version 2. |
 | Commands that write to the BMS | The app is read-only on purpose. |
 | Several BMSes live at once | One connection keeps BLE use short; the connection limit is unmeasured. |
@@ -649,7 +654,7 @@ Decisions 1 to 21 were made on 21 October 2026, and 22 to 32 on 22 October
 | 4 | While live, the time left comes from the cycle's rate, not the instantaneous current. |
 | 5 | The glance reads stored data only and never connects. |
 | 6 | Replaced by 27 and 28. |
-| 7 | No background refresh in this version. |
+| 7 | No background Bluetooth. Decision 37 adds a background service that only republishes the projection. |
 | 8 | Voltage and current show only while live. |
 | - | No `~` on estimates. Color marks old data: muted from 60 min after the last snapshot, gray when it's too old to project. |
 | - | The ring colors SoC zones; the center text alone shows the direction. |
@@ -685,5 +690,5 @@ Decisions 1 to 21 were made on 21 October 2026, and 22 to 32 on 22 October
 | 34 | At 12 h after the last snapshot, the projection stops and turns gray, keeping the SoC and state it had then, with the word alone. No `Projected empty at` or `No estimate after 12 h` lines. |
 | 35 | A page with no data yet, the main page of a BMS just chosen or Details before the first reading, shows `Connecting...` and nothing else. |
 | 36 | Ring zones: green above 30%, orange from 10% to 30%, red below 10%. |
-| 37 | The app publishes the SoC as a public complication for watch faces. How it stays current and what it shows after 12 h are open. |
+| 37 | The app publishes the SoC as a public complication, as a string such as `80%`, for watch faces: Glance Ultra in use, Face It for testing. A background service republishes the projection every 15 min with no Bluetooth, and nothing from 12 h. |
 
