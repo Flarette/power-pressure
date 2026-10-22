@@ -1122,3 +1122,32 @@ overwriting the last one. Part of Run 5 was lost that way.
   timeout stops the search or the connection; a timeout only shows a
   message, and the owner can close the app or keep waiting. This replaces
   D8's scan and connect timeouts and WP8's `STATUS_LOST` release.
+
+### 22 October 2026, probe rulings, round 2, and a navigation redesign
+
+- **Q8: 10 s** before the page says a BMS wasn't found.
+- **Q10: a reply may take 3 s** before a resend; resends continue until a
+  reply comes or the connection drops.
+- **Q9: no message for a dropped connection.** The values freeze on the
+  latest reading, and the `Live` dot changes color (green, then orange,
+  then red) instead. The watch face soon takes over an untouched app, and
+  R28 releases the BMS then, so a frozen value can't stay on screen long.
+- **Q7 and Q11 are replaced by a redesign, from the owner:**
+  - START opens a list of the BMSes advertising now, live, with each one's
+    name and signal strength. Choosing one switches to it and connects at
+    once, since the scan already found it. START in the list scans again;
+    BACK returns.
+  - The page and the glance show the last BMS that was live. Out of its
+    range, if exactly one other BMS the owner has used is in range, the
+    app switches to it; with several, to the most recently used.
+  - The first launch opens the list, so the owner picks the first BMS.
+  - A tap on the page does nothing.
+  - Swiping up or down no longer switches BMSes (R14). It moves between
+    detail pages, such as temperatures, built now from what the
+    basic-information reply holds; cell voltages wait for a later version.
+  - The owner asked whether the glance could start the scan, so the app
+    opens already connecting. The SDK lists the glance as a context for
+    `BluetoothLowEnergy`; whether a scan survives the switch to the app is
+    unknown.
+- The details, and the design doc, screens, and plan changes they cause,
+  go back to the owner before WP8.
