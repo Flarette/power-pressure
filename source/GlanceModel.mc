@@ -21,7 +21,7 @@ class GlanceModel {
     var rate as String or Null;        // "-6.0%/h"
     var triangle as Triangle;
     var triangleColor as Number;
-    var line as String or Null;        // "5 h 47 min left", "Full", "Discharging"
+    var line as String or Null;        // "5 h 47 min left", "Full", "Empty"
     var lineColor as Number;
     var age as String or Null;         // "Updated 20 min ago", "Last seen 12 h ago"
 
@@ -39,9 +39,8 @@ class GlanceModel {
 (:glance)
 module Glances {
 
-    // name is null only when nothing is saved (D28).
-    function glance(name as String or Null, cycle as Array<Snapshot>, now as Number, tzOffset as Number,
-            is24h as Boolean) as GlanceModel {
+    // name is null only when nothing is chosen (D28).
+    function glance(name as String or Null, cycle as Array<Snapshot>, now as Number) as GlanceModel {
         var model = new GlanceModel();
         model.title = name;
         var estimate = Cycle.estimate(cycle, now);
@@ -53,15 +52,15 @@ module Glances {
         var state = estimate.state;
         model.barFill = estimate.soc;
         model.barColor = Palette.zone(estimate.soc, tier);
-        model.soc = estimate.soc + "%";
+        model.soc = Format.percent(estimate.soc);
         model.socColor = Palette.number(tier);
         // R24: the estimate leaves it null for Full, Empty, Disconnected, and a stopped estimate.
         var rate = estimate.ratePerHour;
         model.rate = rate == null ? null : Format.rate(rate);
         model.triangle = triangle(state, estimate.stopped);
         model.triangleColor = Palette.state(state, tier);
-        // The glance has no state word, so the line carries it for Full, Disconnected, and a stopped estimate (R17).
-        if (estimate.stopped || alone(state)) {
+        // The glance has no state word, so the line carries it wherever the page's word stands alone.
+        if (alone(state, estimate.stopped)) {
             model.line = word(state);
             model.lineColor = Palette.state(state, tier);
         } else {
@@ -82,12 +81,15 @@ module Glances {
         if (state == STATE_CHARGING) {
             return "Charging";
         }
-        return state == STATE_FULL ? "Full" : "Disconnected";
+        if (state == STATE_FULL) {
+            return "Full";
+        }
+        return state == STATE_EMPTY ? "Empty" : "Disconnected";
     }
 
-    // R27
-    function alone(state as State) as Boolean {
-        return state == STATE_FULL || state == STATE_DISCONNECTED;
+    // R27, and D36: every stopped word stands alone.
+    function alone(state as State, stopped as Boolean) as Boolean {
+        return stopped || state == STATE_FULL || state == STATE_EMPTY || state == STATE_DISCONNECTED;
     }
 
     // Down while discharging and up while charging; none once the estimate has stopped (R17).

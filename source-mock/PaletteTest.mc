@@ -96,10 +96,8 @@ function paletteNumberIsWhiteMutedOrGray(logger as Logger) as Boolean {
 (:test)
 function paletteConstantsMatchS1(logger as Logger) as Boolean {
     var ok = PaletteCases.same(logger, "LABEL", Palette.LABEL, 0x9A9AA0);
-    ok = PaletteCases.same(logger, "ACTION", Palette.ACTION, 0xD8D8DC) && ok;
     ok = PaletteCases.same(logger, "ALERT", Palette.ALERT, 0xFF453A) && ok;
     ok = PaletteCases.same(logger, "TRACK", Palette.TRACK, 0x242428) && ok;
-    ok = PaletteCases.same(logger, "LIVE_DOT", Palette.LIVE_DOT, 0x34C759) && ok;
     ok = PaletteCases.same(logger, "DOT_LIVE", Palette.DOT_LIVE, 0x34C759) && ok;
     ok = PaletteCases.same(logger, "DOT_TRYING", Palette.DOT_TRYING, 0xFF9F0A) && ok;
     ok = PaletteCases.same(logger, "DOT_LOST", Palette.DOT_LOST, 0xFF453A) && ok;

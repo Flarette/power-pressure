@@ -1,12 +1,12 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-// The glance states of S4 and D28 for the BMS named JBD-SP16S020-L8S, on S2's battery (CycleCases) with a zero time
-// zone offset and the 24-hour clock. ModelCases holds S1's colors.
+// The glance states of S4 and D28 for the BMS named JBD-SP16S020-L8S, on S2's battery (CycleCases). ModelCases holds
+// S1's colors.
 (:test)
 module GlanceCases {
     function glance(cycle as Array<Snapshot>, now as Number) as GlanceModel {
-        return Glances.glance(ModelCases.NAME, cycle, now, 0, true);
+        return Glances.glance(ModelCases.NAME, cycle, now);
     }
 
     function checkGlance(logger as Logger, model as GlanceModel, expected as Dictionary<String, Object or Null>)
@@ -60,9 +60,33 @@ function s4G4ShowsAProjectedFullMuted(logger as Logger) as Boolean {
     } as Dictionary<String, Object or Null>);
 }
 
+// R24 and R34: no rate for Empty; a bar of 0 draws the track only.
 (:test)
-function s4G6ShowsNoBmsYetWithNothingSaved(logger as Logger) as Boolean {
-    var model = Glances.glance(null, [] as Array<Snapshot>, CycleCases.MON, 0, true);
+function s4G5ShowsAProjectedEmptyMuted(logger as Logger) as Boolean {
+    var model = GlanceCases.glance([CycleCases.l()] as Array<Snapshot>, CycleCases.at(0, 23, 0));
+    return GlanceCases.checkGlance(logger, model, {
+        "title" => ModelCases.NAME, "empty" => null,
+        "barFill" => 0, "soc" => "0%", "socColor" => ModelCases.WHITE_MUTED,
+        "rate" => null, "triangle" => TRIANGLE_NONE,
+        "line" => "Empty", "lineColor" => ModelCases.VIOLET_MUTED, "age" => "Updated 3 h ago"
+    } as Dictionary<String, Object or Null>);
+}
+
+// D32: exactly 12 h after E.
+(:test)
+function s4G6ShowsAStoppedFullInGray(logger as Logger) as Boolean {
+    var model = GlanceCases.glance(CycleCases.cycleAfter(5), CycleCases.at(2, 0, 0));
+    return GlanceCases.checkGlance(logger, model, {
+        "title" => ModelCases.NAME, "empty" => null,
+        "barFill" => 100, "barColor" => ModelCases.RING_GRAY, "soc" => "100%", "socColor" => ModelCases.GRAY,
+        "rate" => null, "triangle" => TRIANGLE_NONE,
+        "line" => "Full", "lineColor" => ModelCases.GRAY, "age" => "Last seen 12 h ago"
+    } as Dictionary<String, Object or Null>);
+}
+
+(:test)
+function s4G7ShowsNoBmsYetWithNothingChosen(logger as Logger) as Boolean {
+    var model = Glances.glance(null, [] as Array<Snapshot>, CycleCases.MON);
     return GlanceCases.checkGlance(logger, model, {
         "title" => null, "empty" => "No BMS yet", "barFill" => 0, "soc" => null, "rate" => null,
         "triangle" => TRIANGLE_NONE, "line" => null, "age" => null
@@ -71,11 +95,23 @@ function s4G6ShowsNoBmsYetWithNothingSaved(logger as Logger) as Boolean {
 
 // D28
 (:test)
-function glanceShowsNoDataYetForASavedBmsWithNoSnapshot(logger as Logger) as Boolean {
+function s4G8ShowsNoDataYetForAChosenBmsWithNoSnapshot(logger as Logger) as Boolean {
     var model = GlanceCases.glance([] as Array<Snapshot>, CycleCases.MON);
     return GlanceCases.checkGlance(logger, model, {
         "title" => ModelCases.NAME, "empty" => "No data yet", "barFill" => 0, "soc" => null, "rate" => null,
         "triangle" => TRIANGLE_NONE, "line" => null, "age" => null
+    } as Dictionary<String, Object or Null>);
+}
+
+// R34 and D32: X2 at exactly 12 h after L is still Empty, now stopped.
+(:test)
+function glanceShowsAStoppedEmptyInGray(logger as Logger) as Boolean {
+    var model = GlanceCases.glance([CycleCases.l()] as Array<Snapshot>, CycleCases.at(1, 8, 0));
+    return GlanceCases.checkGlance(logger, model, {
+        "title" => ModelCases.NAME, "empty" => null,
+        "barFill" => 0, "soc" => "0%", "socColor" => ModelCases.GRAY,
+        "rate" => null, "triangle" => TRIANGLE_NONE,
+        "line" => "Empty", "lineColor" => ModelCases.GRAY, "age" => "Last seen 12 h ago"
     } as Dictionary<String, Object or Null>);
 }
 

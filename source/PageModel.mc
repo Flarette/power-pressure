@@ -1,51 +1,95 @@
 import Toybox.Lang;
 import Toybox.Math;
 
-// The page for one BMS (S3, D28). App only, so the glance never reaches Reading or Status.
+// The main page, the Details page, and the BMS list (S3). App only, so the glance never reaches Reading or Status.
 
 class ScreenModel {
+    var connecting as Boolean;         // R38: only "Connecting..." and the page dots; D39 adds the dot and R32's lines
     var ringFill as Number;            // 0 to 100; 0 draws the track only
     var ringColor as Number;
-    var name as String or Null;        // only with 2 or more saved BMSes
+    var name as String or Null;        // only with 2 or more chosen BMSes
+    var dot as Number or Null;         // the dot's color (R35)
     var top as String or Null;         // "Live", "Updated 20 min ago", "Last seen 12 h ago"
-    var liveDot as Boolean;
     var soc as String or Null;         // "37"; the view draws the "%"
     var socColor as Number;
-    var center as String or Null;      // "No BMS yet", "No BMS found", "No data yet"; replaces soc and lines
-    var word as String or Null;        // "Discharging", "Charging", "Full", "Disconnected"
+    var word as String or Null;        // "Discharging", "Charging", "Full", "Empty", "Disconnected"
     var wordColor as Number;
     var rest as String or Null;        // "197 W"
-    var join as String;                // " · "
     var restColor as Number;
     var triangle as Triangle;
-    var alone as Boolean;              // R27
+    var alone as Boolean;              // R27 and D36
     var line2 as String or Null;       // "6 h 7 min left", "Full in 2 h 30 min"
     var line2Color as Number;
-    var foot as String or Null;        // "26.08 V · 7.54 A", "BMS not found", "Cell undervoltage"
+    var foot as String or Null;        // "26.08 V · 7.54 A", "Cell undervoltage", "Bluetooth not responding"
     var footColor as Number;
     var footBold as Boolean;
-    var action as String or Null;      // "Tap to reconnect", "Press START to scan", "Discharge off"
+    var action as String or Null;      // the line under an ALERT foot: "Discharge off", "Restart the watch"
     var actionColor as Number;
-    var pages as Number;               // dots drawn only when 2 or more
-    var page as Number;
+    var page as Number;                // 0 main, 1 Details; there are always 2 page dots
 
     // An empty page, which Pages.page fills in.
     function initialize() {
+        connecting = false;
         ringFill = 0;
         ringColor = Palette.TRACK;
-        liveDot = false;
         socColor = Palette.LABEL;
         wordColor = Palette.LABEL;
-        join = " · ";
         restColor = Palette.LABEL;
         triangle = TRIANGLE_NONE;
         alone = false;
         line2Color = Palette.LABEL;
         footColor = Palette.LABEL;
         footBold = false;
-        actionColor = Palette.ACTION;
-        pages = 1;
+        actionColor = Palette.LABEL;
         page = 0;
+    }
+}
+
+class DetailsModel {
+    var connecting as Boolean;         // R38: only "Connecting..." and the page dots; D39 adds the dot
+    var ringFill as Number;
+    var ringColor as Number;
+    var dot as Number or Null;
+    var top as String or Null;
+    var temperatures as String or Null;  // null with no sensors (D41)
+    var capacity as String or Null;
+    var cycles as String or Null;
+    var balancing as String or Null;
+    var charge as String or Null;      // "On", "Off"
+    var discharge as String or Null;
+    var valueColor as Number;
+
+    // An empty page, which Pages.details fills in.
+    function initialize() {
+        connecting = false;
+        ringFill = 0;
+        ringColor = Palette.TRACK;
+        valueColor = Palette.LABEL;
+    }
+}
+
+class ListRow {
+    var name as String;
+    var signal as String;              // "-58 dBm", or "-58 dBm · current"
+    var current as Boolean;            // drawn with the ROW_CURRENT outline
+
+    function initialize(name as String, signal as String, current as Boolean) {
+        self.name = name;
+        self.signal = signal;
+        self.current = current;
+    }
+}
+
+class ListModel {
+    var rows as Array<ListRow>;        // strongest first (D35)
+    var empty as String or Null;       // "Searching...", "No BMS found"
+    var emptyColor as Number;
+    var empty2 as String or Null;      // "Still searching"
+
+    // An empty list, which Pages.list fills in.
+    function initialize() {
+        rows = [] as Array<ListRow>;
+        emptyColor = Palette.LABEL;
     }
 }
 
@@ -56,29 +100,84 @@ module Pages {
         "Charge overheat", "Charge too cold", "Discharge overheat", "Discharge too cold", "Charge overcurrent",
         "Discharge overcurrent", "Short circuit", "BMS chip error", "Outputs locked"] as Array<String>;
 
-    // pages is 0 when nothing is saved (D28). The status picks the foot and the action; the data picks the rest,
-    // live only with both a reading and the session's snapshot.
+    // name is null with one chosen BMS (R14). The data picks what the page shows: this session's reading, which
+    // needs the session's snapshot for its state (D16), else the cycle's estimate, else Connecting... (R38). The
+    // status picks the dot and STUCK's lines (R35, D39).
     function page(status as Status, reading as Reading or Null, live as Snapshot or Null, cycle as Array<Snapshot>,
-            now as Number, tzOffset as Number, is24h as Boolean, name as String or Null, pages as Number,
-            page as Number) as ScreenModel {
+            now as Number, name as String or Null) as ScreenModel {
         var model = new ScreenModel();
-        model.name = pages >= 2 ? name : null;
-        model.pages = pages;
-        model.page = page;
-        // R4 and D28: the session's snapshot so far joins the cycle, live or not.
+        // R4 and D28: the session's snapshot so far joins the cycle, whatever the status.
         var estimate = Cycle.estimate(live == null ? cycle : Cycle.append(cycle, live), now);
-        if (status == STATUS_LIVE && reading != null && live != null) {
+        if (reading != null && live != null) {
             showLive(model, reading, Cycle.stateOf(live.current, reading.soc), estimate);
+            showFoot(model, status, reading);
+        } else {
+            if (estimate != null) {
+                showEstimate(model, estimate, now);
+            } else {
+                model.connecting = true;
+            }
+            showFoot(model, status, null);
+        }
+        model.name = model.connecting ? null : name;
+        model.dot = dot(status, model.connecting);
+        return model;
+    }
+
+    // R37 and R38: this session's latest reading, shown when the main page shows it.
+    function details(status as Status, reading as Reading or Null, live as Snapshot or Null,
+            cycle as Array<Snapshot>, now as Number) as DetailsModel {
+        var model = new DetailsModel();
+        if (reading == null || live == null) {
+            // D39: the dot, and no bottom lines, as this page has none.
+            model.connecting = true;
+            model.dot = dot(status, true);
             return model;
         }
-        if (estimate != null) {
-            showEstimate(model, estimate, now);
-        } else if (pages == 0) {
-            model.center = status == STATUS_NONE_FOUND ? "No BMS found" : "No BMS yet";
-        } else {
-            model.center = "No data yet";
+        // S3: the dot, the top line, and the ring as on the main page, and the values in its SoC's color.
+        var main = page(status, reading, live, cycle, now, null);
+        model.dot = main.dot;
+        model.top = main.top;
+        model.ringFill = main.ringFill;
+        model.ringColor = main.ringColor;
+        model.valueColor = main.socColor;
+        var temperatures = reading.temperatures;
+        model.temperatures = temperatures.size() == 0 ? null : Format.temperatures(temperatures);
+        model.capacity = Format.capacity(reading.remaining, reading.nominal);
+        model.cycles = reading.cycles.toString();
+        model.balancing = Format.balancing(reading.balancing, reading.cells);
+        model.charge = Format.onOff(reading.chargeOn);
+        model.discharge = Format.onOff(reading.dischargeOn);
+        return model;
+    }
+
+    // entries are [name, rssi, current] for each BMS advertising now; waited is 10 s with none (D8, R33).
+    function list(entries as Array<[String, Number, Boolean]>, waited as Boolean) as ListModel {
+        var model = new ListModel();
+        // D35: strongest first. Each entry goes after every one at least as strong, so equal signals keep their order.
+        var sorted = [] as Array<[String, Number, Boolean]>;
+        for (var i = 0; i < entries.size(); i++) {
+            var at = sorted.size();
+            while (at > 0 && sorted[at - 1][1] < entries[i][1]) {
+                at--;
+            }
+            sorted = sorted.slice(0, at).add(entries[i]).addAll(sorted.slice(at, null));
         }
-        showStatus(model, status);
+        for (var i = 0; i < sorted.size(); i++) {
+            var entry = sorted[i];
+            model.rows.add(new ListRow(entry[0], Format.signal(entry[1]) + (entry[2] ? " · current" : ""), entry[2]));
+        }
+        if (sorted.size() > 0) {
+            return model;
+        }
+        if (waited) {
+            model.empty = "No BMS found";
+            // S1: white, as the full-color numbers are.
+            model.emptyColor = Palette.number(TIER_LIVE);
+            model.empty2 = "Still searching";
+        } else {
+            model.empty = "Searching...";
+        }
         return model;
     }
 
@@ -89,7 +188,6 @@ module Pages {
     function showLive(model as ScreenModel, reading as Reading, state as State, estimate as Estimate or Null)
             as Void {
         model.top = "Live";
-        model.liveDot = true;
         showSoc(model, Cycle.shown(reading.soc), TIER_LIVE);
         showWord(model, state, false, TIER_LIVE);
         if (!model.alone) {
@@ -101,10 +199,9 @@ module Pages {
         }
         model.restColor = Palette.number(TIER_LIVE);
         model.line2Color = Palette.number(TIER_LIVE);
-        showAlerts(model, reading);
     }
 
-    // R17: a stopped estimate has no watts or time left, so it shows the word with no triangle, all in gray.
+    // R17 and D36: a stopped estimate has no watts or time left, so its word stands alone, with no triangle.
     function showEstimate(model as ScreenModel, estimate as Estimate, now as Number) as Void {
         var tier = Cycle.tierOf(estimate, now);
         model.top = Glances.top(estimate, now);
@@ -128,25 +225,35 @@ module Pages {
         model.word = Glances.word(state);
         model.wordColor = Palette.state(state, tier);
         model.triangle = Glances.triangle(state, stopped);
-        model.alone = Glances.alone(state);
+        model.alone = Glances.alone(state, stopped);
     }
 
-    // R16 and D28: a protection label, or else a switched-off output, replaces the volts and amps in bold ALERT.
-    function showAlerts(model as ScreenModel, reading as Reading) as Void {
+    // reading is null unless the page shows it. R8, R16, R32, D28, and D40: while the reading shows, an alert, else
+    // STUCK's lines, else the volts and amps; with no reading, STUCK's lines or nothing. ALERT feet are bold.
+    function showFoot(model as ScreenModel, status as Status, reading as Reading or Null) as Void {
+        var alert = reading == null ? null : alertOf(reading);
+        if (alert == null && status == STATUS_STUCK) {
+            alert = ["Bluetooth not responding", "Restart the watch"] as [String, String or Null];
+        }
+        if (alert != null) {
+            model.foot = alert[0];
+            model.footColor = Palette.ALERT;
+            model.footBold = true;
+            model.action = alert[1];
+        } else if (reading != null) {
+            model.foot = Format.voltsAmps(reading.voltage, reading.current);
+        }
+    }
+
+    // R16 and S3: [the protection label, the switched-off output], or [the output, null] with no protection bit, or
+    // null with neither.
+    function alertOf(reading as Reading) as [String, String or Null] or Null {
         var output = outputOff(reading);
         var protection = protectionOf(reading.protection);
         if (protection != null) {
-            model.foot = protection;
-            model.action = output;
-            model.actionColor = Palette.LABEL;
-        } else if (output != null) {
-            model.foot = output;
-        } else {
-            model.foot = Format.voltsAmps(reading.voltage, reading.current);
-            return;
+            return [protection, output] as [String, String or Null];
         }
-        model.footColor = Palette.ALERT;
-        model.footBold = true;
+        return output == null ? null : [output, null] as [String, String or Null];
     }
 
     // S3: the switched-off output, or null when both are on.
@@ -170,20 +277,14 @@ module Pages {
         return null;
     }
 
-    // The foot and action outside a live session (S3, D1).
-    function showStatus(model as ScreenModel, status as Status) as Void {
-        if (status == STATUS_SCANNING) {
-            model.foot = "Scanning...";
-        } else if (status == STATUS_NONE_FOUND) {
-            model.action = "Press START to scan";
-        } else if (status == STATUS_CONNECTING) {
-            model.foot = "Connecting...";
-        } else if (status == STATUS_NOT_FOUND) {
-            model.foot = "BMS not found";
-            model.action = "Tap to reconnect";
-        } else if (status == STATUS_LOST) {
-            model.foot = "Connection lost";
-            model.action = "Tap to reconnect";
+    // R35 and D39: STUCK is red, as LOST is, and a page with no data shows no dot while TRYING.
+    function dot(status as Status, connecting as Boolean) as Number or Null {
+        if (status == STATUS_LIVE) {
+            return Palette.DOT_LIVE;
         }
+        if (status == STATUS_TRYING) {
+            return connecting ? null : Palette.DOT_TRYING;
+        }
+        return Palette.DOT_LOST;
     }
 }

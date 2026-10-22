@@ -7,13 +7,10 @@ module Palette {
     // The top line, the name, the joiner, the voltage and current line, the Details labels, the list's title, signal,
     // and hint, Connecting..., and the glance age and rate.
     const LABEL = 0x9A9AA0;
-    // Bold, for Tap to reconnect and Press START to scan.
-    const ACTION = 0xD8D8DC;
     // Bold, for a protection label (R16) and Bluetooth not responding (R32).
     const ALERT = 0xFF453A;
     // The ring and bar tracks.
     const TRACK = 0x242428;
-    const LIVE_DOT = 0x34C759;
     // The connection dot (R35): while readings arrive, while trying, and after 10 s of trying (D8).
     const DOT_LIVE = 0x34C759;
     const DOT_TRYING = 0xFF9F0A;
