@@ -1808,3 +1808,18 @@ rewrote the plan to match, in place:
 - **`SystemClock` in WP8, accepted.** The live build can't compile the
   session's clock calls without a class that defines them; WP10
   constructs it.
+
+### 22 October 2026, WP8 scan confirmations, second round
+
+- **A confirmation counts only for a request of its own state.** Codex's
+  review of WP8's fixup found that `release()` asks the watch to stop
+  scanning even when the scan is already off, and the session doesn't
+  record that request, so its confirmation could end the wait of the next
+  start. The deadline rule is refined: an ok confirmation of a state ends
+  the oldest open wait for that state and every older wait; with no open
+  wait for that state it ends nothing. A confirmation of the latest
+  requested state still ends every wait.
+- **A failure ends every wait.** What `scanning` the watch reports on a
+  failed change isn't measured, so the session doesn't depend on it: a
+  failed confirmation sets STUCK, ends every open wait, and marks the scan
+  to be requested again. A reply then clears STUCK for good.
