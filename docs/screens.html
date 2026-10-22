@@ -81,7 +81,9 @@
 
   <h2>BMS list</h2>
   <p>START opens it from either page; the first launch opens on it. It scans while open, strongest signal first, and
-    updates the signal live. Tap a BMS to make it current; START clears the list and scans again; BACK goes back.</p>
+    updates the signal live. Tap a BMS to make it current; START clears the list and scans again; BACK goes back.
+    Opening the list releases the current BMS, since a connected BMS doesn't advertise, so it appears a few seconds
+    after the list opens.</p>
   <div class="grid" id="lists"></div>
 
   <h2>Glance</h2>
@@ -153,9 +155,10 @@
     const label = s.live ? text(239, ageY, 26, "#ffffff", "Live", 'class="age"')
       : s.top ? text(239, ageY, 24, LABEL, s.top, 'class="age"') : "";
     if (label) top += `<circle class="dot" cx="0" cy="${ageY - 9}" r="7" fill="${DOT[s.dot]}"/>` + label;
+    else if (s.dot) top += `<circle cx="227" cy="${ageY - 9}" r="7" fill="${DOT[s.dot]}"/>`;
     let center = "";
     if (s.soc == null) {
-      center = text(227, 240, 40, LABEL, "No BMS yet", 'font-weight="500"');
+      center = text(227, 240, 40, LABEL, s.empty || "No BMS yet", 'font-weight="500"');
     } else {
       center = text(227, 240, 124, c.num, `${s.soc}<tspan font-size="58" dx="4">%</tspan>`,
         'font-weight="600" style="font-variant-numeric: tabular-nums"');
@@ -239,6 +242,8 @@
   }
 
   const screens = [
+    { title: "Just chosen", soc: null, dot: "orange", empty: "No data yet",
+      note: "Right after choosing a BMS for the first time: no snapshot yet. The first connection may show the watch's one-time pairing dialog." },
     { title: "Live, discharging", dir: "dis", soc: 37, live: true, dot: "green",
       line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
       note: "Step 1. 37% is in the orange zone. Polls every 5 s." },

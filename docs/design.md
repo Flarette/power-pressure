@@ -116,6 +116,7 @@ arrow characters.
 
 | State | Top line | Center | Bottom |
 |---|---|---|---|
+| Just chosen, first connection | orange `●` alone | `No data yet` on an empty ring | |
 | Live, discharging | green `● Live` | `37%`, `Discharging · 197 W`, `6 h 7 min left` | `26.08 V · 7.54 A` |
 | Live, charging | green `● Live` | `60%`, `Charging · 548 W`, `Full in 2 h 30 min` | `27.40 V · 20.00 A` |
 | Live, full | green `● Live` | `100%`, `Full` | `28.40 V · 0.14 A` |
@@ -132,9 +133,11 @@ arrow characters.
 The gray screen keeps the last known values and says why it stopped:
 `Projected empty at 21:42`, or `No estimate after 12 h`.
 
-`Bluetooth not responding` shows when the watch doesn't answer the app's
-Bluetooth requests within 5 s. Once, during the probe, the watch's
-Bluetooth stopped answering apps until the watch restarted.
+`Bluetooth not responding` shows when the watch doesn't confirm the app's
+Bluetooth setup (`registerProfile`) or a scan starting or stopping
+(`setScanState`) within 5 s. A healthy watch confirms both within a second;
+once, during the probe, it stopped confirming them until it restarted. A
+connection attempt doesn't count: out of range, one never completes.
 
 ### Details page
 
@@ -163,6 +166,9 @@ reaches the BMS.
 
 - Tap a row to make that BMS current. The app goes back to the main page
   and connects at once, since the scan has just heard it.
+- Opening the list releases the current BMS, because a connected BMS
+  doesn't advertise. It appears in the list a few seconds later; in the
+  probe, advertising resumed within seconds of a release.
 - START clears the list and scans again.
 - Until a BMS appears, the list says `Searching...`; after 10 s with none,
   `No BMS found` over `Still searching`.
@@ -289,7 +295,9 @@ sequenceDiagram
 - A **reading** is one decoded `0x03` reply: time, voltage, current,
   remaining capacity, nominal capacity, and SoC. Power is voltage times
   current.
-- A **session** is one live connection, from the first reading to the last.
+- A **session** runs while the app stays on screen with the same BMS, from
+  the first reading to the last. A drop that the watch restores doesn't end
+  it.
 - A **snapshot** sums up one session: the last reading's time, remaining
   capacity, nominal capacity, SoC, and voltage, plus the session's **mean**
   current. While the session runs, the app overwrites its snapshot in Storage
@@ -520,8 +528,12 @@ These aren't open questions. Say so if one is wrong.
 - Time left reads `42 min left` under an hour, `6 h 7 min left` under a day,
   and `2 d 3 h left` beyond. Power is in whole watts.
 - A session with at least one complete reading makes a snapshot.
-- Opening the list while live ends the session and saves its snapshot; the
-  list's scan needs the radio.
+- Opening the list releases the current BMS and saves the session's
+  snapshot. A connected BMS doesn't advertise, so it couldn't appear in the
+  list otherwise.
+- A session lasts while the app stays on screen with the same BMS: a drop
+  that the watch restores continues it. Leaving the screen, choosing
+  another BMS, or closing the app ends it.
 - The glance shows `No BMS yet` until a BMS has been chosen.
 - A name too long for its line is cut short with `...`.
 
@@ -547,6 +559,11 @@ Still to check, in WP8's test on the watch:
 - That `onInactive` runs when the always-on watch face takes over.
 - With a second battery, that a scan result doesn't `equals` the other
   battery's.
+- The one-time system pairing dialog on the first `pairDevice` to a BMS:
+  whether it makes the app inactive. If it does, releasing the BMS in
+  `onInactive` would cancel the pairing the dialog is for. The test needs a
+  BMS the watch has never paired, or one removed in the watch's Bluetooth
+  settings.
 
 ## Alternatives considered
 
@@ -619,7 +636,7 @@ Decisions 1 to 21 were made on 21 October 2026, and 22 to 32 on 22 October
 | 22 | The glance never uses Bluetooth, not even to start a scan for the app. |
 | 23 | Connecting always scans first and keeps the scan on until connected. The app never calls `pairDevice` on a stored result. |
 | 24 | A BMS is recognized by its saved scan result, with `equals`, under a counter key. If a second battery ever matches the first, the owner fixes it then. |
-| 25 | Messages are short and don't list causes. The only text message is `Bluetooth not responding` over `Restart the watch`, after 5 s with no answer from the watch's Bluetooth. |
+| 25 | Messages are short and don't list causes. The only text message is `Bluetooth not responding` over `Restart the watch`, after the watch fails for 5 s to confirm the app's Bluetooth setup or a scan change. |
 | 26 | Closing the app is the only cutoff. Timeouts only change the dot: orange after 2 missed replies, red after 10 s of trying, and a resend after 3 s without a reply. |
 | 27 | START opens a live list of the BMSes in range, with their signal in dBm; choosing one makes it current. The pages follow the current BMS, the last one that was live, and switch by themselves among BMSes you've chosen: the current one if it's heard within 2 s, otherwise the most recently used one heard. The first launch opens on the list. |
 | 28 | A tap does nothing on the pages. Swiping moves between the main page and the Details page. |
