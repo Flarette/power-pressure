@@ -151,6 +151,7 @@ review.
 | D34 | `Reading` adds the cycle count, the balancing bits (bit 0 is cell 1, cells 1 to 32), the cell count, and the temperatures in tenths of a degree Celsius, `raw - 2731`. |
 | D35 | The list's rows are the advertisements `Links.keeps` accepts, merged by `equals`, each with the signal of its latest advertisement, sorted strongest first. Three rows fit; swipes scroll. |
 | D36 | A stopped estimate's word stands alone on its line, larger and centered (`alone` true), whatever its state: R17's "the state word alone" means what it means in R19 and R34, R27's layout. A stopped `Discharging` or `Charging` page has no triangle, watts, or line 2. |
+| D37 | The store's order is use, and use is going live: a newly chosen BMS goes last, a re-chosen one keeps its place and its saved handle, and only `setCurrent` reorders. `setCurrent` with an unsaved key changes nothing. A ninth choice drops from the end until 8 remain, then adds the new one. A key that leaves the list, or a counter key handed to a new BMS, never stays in `last`. |
 
 ## Environment
 
@@ -1671,3 +1672,17 @@ rewrote the plan to match, in place:
   R19 and R34 use "the word alone" for R27's layout, and the gray `Full`
   screen the owner approved is drawn that way. WP17 implements and tests it
   with X6; WP14's code stands until WP17 rewrites the page model.
+
+### 22 October 2026, WP16's choices
+
+- **WP16 asked for rulings on four choices; both reviews accept them** (D37):
+  a new BMS goes last and only `setCurrent` reorders, since D29 counts use
+  as going live; `setCurrent` with an unsaved key changes nothing; the drop
+  trims a list longer than 8; and re-choosing an equal handle keeps the
+  saved one (R12, R13).
+- **Fixup.** The drop deleted the dropped BMS's handle and cycle but left
+  `last`, so a Storage state where `last` named the dropped BMS, or a key
+  no longer saved, would make the new BMS current when it reused that key,
+  without going live. The fix clears `last` in both cases. Tests: the drop
+  and an orphaned `last`; a list longer than 8; and `glanceSource` with a
+  current BMS that isn't first.
