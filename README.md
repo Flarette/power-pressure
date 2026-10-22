@@ -99,14 +99,16 @@ choose a ninth.
 - Swipe up or down to move between the main page and the Details page. A tap on either page does
   nothing.
 - The dot at the top shows the connection: green while readings arrive, orange while the app is
-  trying, and red after 10 s of trying. Trying means searching, connecting, or having missed two
-  replies in a row; after missed replies, the values stay on the latest reading. A red dot means
-  that the BMS is out of range or that the JBD app on your phone holds it. The app keeps trying
-  until it leaves the screen.
+  trying, and red once it has been trying for more than 10 s. Trying means searching, connecting,
+  or having missed two replies in a row; after missed replies, the values stay on the latest
+  reading. A red dot means only that the BMS hasn't answered for that long, or that a dropped
+  connection isn't back. The BMS being out of range, or the JBD app on your phone holding it, are
+  possible causes. A page with no data yet shows only `Connecting...`, with no dot until it turns
+  red. The app keeps trying until it leaves the screen.
 - When the app leaves the screen, such as when the watch face takes over, it releases the BMS, so the
   JBD app on your phone can connect. When the app comes back, it searches and reconnects on its own.
-- If the main page reads `Bluetooth not responding` over `Restart the watch`, the watch's Bluetooth
-  stopped answering. Restart the watch.
+- If the main page reads `Bluetooth not responding` over `Restart the watch`, the watch didn't
+  confirm the app's Bluetooth setup or a change to its search within 5 s. Restart the watch.
 
 ## Add the glance
 
@@ -130,15 +132,19 @@ Power Pressure publishes the current BMS's SoC as a complication named **Battery
 
 ### Glance Ultra
 
-Glance Ultra by MobileDriveway shows third-party complications from version 1.31 on.
+Glance Ultra by MobileDriveway shows a third-party complication through its **Custom Complication**
+setting, from version 1.31 on. Install Glance Ultra 1.31 or later from the Connect IQ Store, and make
+it your watch face. Then set it up in two separate steps:
 
-1. Install Glance Ultra from the Connect IQ Store, and make it your watch face.
-2. In Glance Ultra's settings, set one of its fields to **Custom Complication**, and select
-   **Battery SoC**.
+1. In the watch's own customization settings, choose Power Pressure's **Battery SoC** as the source
+   of the watch's custom complication.
+2. In Glance Ultra's settings, select its **Custom Complication** field.
 
-Glance Ultra shows the value as it is, such as `80%`.
+Glance Ultra shows the value as it is, such as `80%`. The exact menu names may differ with the watch
+software. For Glance Ultra's own instructions, see its
+[Connect IQ Store page](https://apps.garmin.com/en-US/apps/1bed8f69-2e34-46e4-9786-3166fa3c6ab2).
 
 ### Face It
 
-1. Create a Face It watch face for the Venu 3.
-2. Add a complication to the face, and select **Battery SoC** from Power Pressure.
+Face It shows Power Pressure's complication as **Battery SoC**. Add it to a Face It face to see the
+SoC there. The exact menu names for this depend on the watch software.

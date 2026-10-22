@@ -40,39 +40,48 @@ Lines that start with "When it happens" describe conditions not to cause on purp
   searches again. A tap on a row returns to the main page and connects. Later, START opens the list
   from either page, with the current BMS outlined and marked `· current`, and BACK returns to the
   page that you came from. On the first launch, BACK closes the app.
-- [ ] **R13** The list shows only JBD BMSes, none of your other Bluetooth devices, such as the phone
-  or headphones. After a tap on a row, the app connects within a few seconds. If a pairing prompt
-  appears, accept it: the app still connects, rather than staying at `Connecting...` with an orange
-  or red dot.
+- [ ] **R13** The list shows only devices whose name starts with `JBD-` or that advertise service
+  `FF00`, such as your BMS. After a tap on a row, the app connects within a few seconds. If a
+  pairing prompt appears, accept it: the app still connects, rather than staying at `Connecting...`.
 - [ ] **R12** Close the app with BACK and open it again: it connects to the same BMS without the
-  list, and the page and the glance show the name that the list showed.
+  list, and the glance's title is the name that the list showed. The main page shows the name on top
+  only when you've chosen two or more BMSes (R14).
 - [ ] **R6** On the main page and the Details page, a tap does nothing and START opens the list. In
   the list, a tap on a row chooses that BMS.
-- [ ] **R38** Right after you choose a BMS for the first time, the main page shows only
-  `Connecting...` and the page dots. If you swipe up right after the app opens, the Details page
-  shows the same until the session's first reading.
+- [ ] **R38** A page with no data shows only `Connecting...` and the page dots while the app is
+  trying. Such a page is the main page of a BMS that has no reading yet, for example right after you
+  choose it for the first time, or the Details page before this session's first reading, for example
+  right after the app opens. After 10 s of trying, either page also shows the red dot alone at the
+  top. If Bluetooth isn't responding (R32), the main page also shows `Bluetooth not responding` over
+  `Restart the watch`.
 
 ### While live
 
-- [ ] **R35** The dot before the top line is green while readings arrive, orange while the app
-  searches, connects, or has missed two replies in a row, and red after 10 s of trying. The top line
-  reads `Live` over this session's reading, even a frozen one, and the age otherwise.
-- [ ] **R4** The SoC and the watts match the JBD app's latest reading. When you switch a load on or
-  off, the watts change at the next reading, and the time left changes only gradually.
+- [ ] **R35** On a page with data, the dot before the top line is green while readings arrive,
+  orange while the app searches, connects, or has missed two replies in a row, and red after 10 s of
+  trying or when Bluetooth isn't responding (R32). The top line reads `Live` over this session's
+  reading, even a frozen one, and the age otherwise. On a page with no data (R38), no dot shows
+  while the app is trying for less than 10 s, and from then on the red dot shows alone at the top.
+- [ ] **R4** While live, the SoC and the watts match the JBD app's last reading before you closed
+  it, allowing for the time between. The time left comes from the cycle's rate with this session's
+  mean current included, not from the latest current: compare it with the session's average current,
+  not the current of the moment.
 - [ ] **R8** The bottom line shows the voltage and current, such as `26.08 V · 7.54 A`, only while
-  live. Opened out of range, the page has no bottom line.
+  live. Opened out of range, the page shows no voltage or current.
 - [ ] **R11** Only the state word and its triangle are colored: blue for `Charging` and `Full`,
   violet for `Discharging` and `Empty`, and blue-gray for `Disconnected`. The watts and the other
   numbers are white while live and recent.
 - [ ] **R10** The ring is green above 30%, orange from 10% to 30%, and red below 10%.
 - [ ] **R23** At the same SoC, the ring has the same color while charging and while discharging.
 - [ ] **R25** A SoC of 99% or more reads `100%`.
-- [ ] **R18** At 99% or more and not discharging, the page shows `100%` and `Full`, with no watts and
-  no time left. Discharging at 100% still reads `Discharging`.
-- [ ] **R19** From 1% to 98%, with no charger and no load, the page shows `Disconnected` alone, with
-  no watts and no time left.
-- [ ] **R3** With a load or a charger that draws less than 0.5 A on average over the session, the
-  state reads `Disconnected`, not `Discharging` or `Charging`.
+- [ ] **R18** At 99% or more and not discharging, with a session mean current of -0.5 A or more, the
+  page shows `100%` and `Full`, with no watts and no time left. Discharging at 100% still reads
+  `Discharging`.
+- [ ] **R19** At a SoC from 1% to 98%, with a session mean current from -0.5 A to +0.5 A, inclusive,
+  the page shows `Disconnected` alone, with no watts and no time left.
+- [ ] **R3** A session mean current from -0.5 A to +0.5 A, inclusive, counts as no current: the
+  state reads `Disconnected` at a SoC from 1% to 98%, `Empty` at 0%, and `Full` at 99% or more.
+  Beyond 0.5 A either way, at a SoC from 1% to 98%, it reads `Discharging` or `Charging`.
 - [ ] **R27** `Full`, `Empty`, and `Disconnected` stand alone on their line, larger and centered.
 - [ ] **R22** No value carries a `~`, and the power line never says `avg`. An estimate looks like a
   reading apart from its colors and the missing `Live`.
@@ -101,10 +110,12 @@ Lines that start with "When it happens" describe conditions not to cause on purp
   once, every time you try.
 - [ ] **R5** With the Power Pressure glance on screen, the JBD app on your phone connects, and the
   glance never shows `Live`.
-- [ ] **R32** When it happens: if the watch's Bluetooth stops answering, the main page reads
-  `Bluetooth not responding` over `Restart the watch` within about 5 s, and a restart fixes it.
-  Bluetooth can stop answering after USB ends the app mid-search, so close the app with BACK before
-  you plug the watch in.
+- [ ] **R32** When it happens: if the watch doesn't confirm a Bluetooth profile registration or a
+  scan-state change within 5 s, the main page's bottom lines read `Bluetooth not responding` over
+  `Restart the watch`, with a red dot. A connection attempt never causes it, so a BMS out of range
+  shows only the red dot. While a reading shows, a protection or switched-off output alert (R16)
+  takes the bottom lines instead. A launch after USB ended the app mid-search may cause it, so close
+  the app with BACK before you plug the watch in.
 
 ### Hours later
 
@@ -112,14 +123,17 @@ Lines that start with "When it happens" describe conditions not to cause on purp
   and `Updated just now`.
 - [ ] **R9** The glance and the main page are in full color under 60 minutes after the last reading,
   muted from 60 minutes, and gray from 12 hours.
-- [ ] **R17** From 12 hours after the last reading, the main page and the glance are gray. They
-  show the SoC and the state that the projection had at 12 hours, the state word alone, no watts,
-  no time left, and `Last seen` with the age.
+- [ ] **R17** From 12 hours after the last reading, the main page and the glance are gray. They show
+  the SoC and the state that the projection had at 12 hours, with `Last seen` and the age. On the
+  main page, the state word stands alone, larger and centered, with no triangle, watts, or time
+  left, also for `Charging` and `Discharging`. The glance shows the word in place of the time left,
+  with no triangle and no rate.
 - [ ] **R21** Close the app while the battery charges close to full. When the projection reaches
   full, the glance shows `Full`, muted from 60 minutes after the last reading, until 12 hours after
   it.
-- [ ] **R34** When it happens: at 0% while not charging, the page shows `0%` and `Empty` alone;
-  charging at 0% still reads `Charging`. A discharging projection that reaches empty shows `Empty`.
+- [ ] **R34** When it happens: at 0% while not charging, with a session mean current of +0.5 A or
+  less, the page shows `0%` and `Empty` alone; charging at 0% still reads `Charging`. A discharging
+  projection that reaches empty shows `Empty`.
 - [ ] **R20** After the state changes, such as when a charger is plugged in during a discharge, the
   glance's rate and time left follow the new state only, with no mix of the old direction.
 
@@ -135,8 +149,9 @@ Lines that start with "When it happens" describe conditions not to cause on purp
 
 ### More than one BMS
 
-- [ ] **R36** Needs a second BMS that you've chosen. With the current BMS out of range and the other
-  in range, the app connects to the other one about 2 s after it starts searching. It never
-  connects to a BMS that you haven't chosen.
-- [ ] **R39** Needs nine BMSes, so the unit tests cover it. When you choose a ninth BMS, the app
-  forgets the least recently used one and its history.
+- [ ] **R36** Checkable only with a second BMS that you've chosen. The app connects to the current
+  BMS as soon as a search hears it. If the current BMS isn't heard within 2 s and the other chosen
+  BMS is, the app starts connecting to that one at 2 s; with several heard, to the most recently
+  used. Outside the list, the app never connects to a BMS that you haven't chosen.
+- [ ] **R39** Checkable only with nine BMSes. Choosing a ninth drops the least recently used chosen
+  BMS: it no longer connects on its own, and its estimate is gone.
