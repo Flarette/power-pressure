@@ -1184,3 +1184,20 @@ The owner accepted every recommendation:
 - Next: the design doc and the screens are revised for the owner's review;
   the plan's register, spec tables, and work packages follow once the
   screens are approved.
+
+### 22 October 2026, owner's review of the revised screens
+
+- **Pending screens are one screen.** The Details page before its first
+  reading and the main page of a BMS with no data yet both show
+  `Connecting...` and hide everything else.
+- **A run-out at empty isn't a gray 12%.** The owner noted that a
+  projection that ran out reached empty or full, so showing the last known
+  12% with `Discharging at 20:00` and `Projected empty at 21:42` is
+  useless: reaching empty already implies the direction and the time.
+- **New state, `Empty`, mirroring `Full`.** With the mains off, the BMS
+  cuts off at about 2.8 V a cell and reports 0%, with no current. The
+  screen mirrors `Full`: `0%` and the word alone. A discharging projection
+  that reaches empty shows `Empty`, as a charging one that reaches full
+  shows `Full` (R21).
+- Open, put to the owner with the revised screens: what the gray screen
+  shows 12 h after the last snapshot, Empty's thresholds, and its color.
