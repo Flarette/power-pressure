@@ -1897,3 +1897,16 @@ rewrote the plan to match, in place:
 - **A background service can publish** (WP18's scratch run): a simulated
   temporal event published `35%` for G1, seen in the simulator's
   Complications view, so the glance fallback isn't needed.
+
+### 22 October 2026, WP18 review
+
+- **WP18 landed at `973bc45`.** In the simulator a background event
+  published `35%` with no reading, the live app published `37%`, and a
+  stopped estimate published null (`--`); the background peaked at 13,272
+  of 61,248 bytes.
+- **Fixup (Codex and orchestrator agree), in a side lane while WP12 holds
+  the main checkout:** the app publishes only on its tick, so a reading
+  that arrives just before `onInactive`, `onStop`, or `openList` ends the
+  session is never published, and a face keeps the last BMS's value until
+  the next background event (R40). The app publishes any unpublished
+  reading before it ends a session.
