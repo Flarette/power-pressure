@@ -96,6 +96,7 @@
   const ZONE = { ok: ["#34c759", "#2c6a45"], low: ["#ff9f0a", "#8a5a1c"], crit: ["#ff453a", "#8c302b"] };
   const DIR = { chg: ["#40c8ff", "#3b7d99"], dis: ["#bf9bff", "#7d6ca3"], disc: ["#9aa7b4", "#66707a"] };
   DIR.full = DIR.chg;
+  DIR.empty = DIR.dis;
   const hasTriangle = (x) => (x.dir === "dis" || x.dir === "chg") && x.tier !== 2;
   const TEXT = ["#ffffff", "#a4a4aa"];
   const GRAY = { ring: "#4a4a50", text: "#6e6e74" };
@@ -111,9 +112,9 @@
   };
 
   document.getElementById("palette").innerHTML = `
-    <tr><th></th><th>Under 60 min</th><th>From 60 min</th><th>Projection ran out</th></tr>
+    <tr><th></th><th>Under 60 min</th><th>60 min to 12 h</th><th>From 12 h</th></tr>
     ${[["Ring, above 40%", ZONE.ok], ["Ring, 15% to 40%", ZONE.low], ["Ring, below 15%", ZONE.crit],
-       ["Words Charging and Full", DIR.chg], ["Word Discharging", DIR.dis], ["Word Disconnected", DIR.disc], ["Numbers and watts", TEXT]]
+       ["Words Charging and Full", DIR.chg], ["Words Discharging and Empty", DIR.dis], ["Word Disconnected", DIR.disc], ["Numbers and watts", TEXT]]
       .map(([label, [full, muted]]) => `<tr><td>${label}</td>
         <td><span class="chip" style="background:${full}"></span></td>
         <td><span class="chip" style="background:${muted}"></span></td>
@@ -147,7 +148,13 @@
       `<circle cx="46" cy="${top + i * 22}" r="${i === index ? 6 : 4}" fill="${i === index ? "#ffffff" : "#55555b"}"/>`).join("");
   }
 
+  function connecting(page, title) {
+    return `<svg class="watch" viewBox="0 0 454 454" role="img" aria-label="${title}">
+      ${pageDots(2, page)}${text(227, 240, 34, LABEL, "Connecting...", 'font-weight="500"')}</svg>`;
+  }
+
   function screen(s) {
+    if (s.connecting) return connecting(0, s.title);
     const c = s.soc == null ? null : colors(s);
     let top = "";
     const ageY = s.name ? 110 : 97;
@@ -184,20 +191,17 @@
 
   // The Details page: label over value, centered, with the main page's ring and top line.
   function details(d) {
+    if (d.connecting) return connecting(1, d.title);
     const c = colors(d);
     const ageY = 97;
     const label = d.live ? text(239, ageY, 26, "#ffffff", "Live", 'class="age"') : text(239, ageY, 24, LABEL, d.top, 'class="age"');
     let body = `<circle class="dot" cx="0" cy="${ageY - 9}" r="7" fill="${DOT[d.dot]}"/>` + label;
     const val = d.tier === 2 ? GRAY.text : TEXT[0];
     const pair = (x, y, name, value) => text(x, y, 19, LABEL, name) + text(x, y + 30, 26, val, value, 'font-weight="500"');
-    if (!d.rows) {
-      body += text(227, 240, 30, LABEL, "Waiting for data", 'font-weight="500"');
-    } else {
-      body += pair(227, 150, "Temperatures", d.rows.temps);
-      body += pair(227, 214, "Capacity", d.rows.capacity);
-      body += pair(160, 278, "Cycles", d.rows.cycles) + pair(294, 278, "Balancing", d.rows.balancing);
-      body += pair(160, 342, "Charge", d.rows.charge) + pair(294, 342, "Discharge", d.rows.discharge);
-    }
+    body += pair(227, 150, "Temperatures", d.rows.temps);
+    body += pair(227, 214, "Capacity", d.rows.capacity);
+    body += pair(160, 278, "Cycles", d.rows.cycles) + pair(294, 278, "Balancing", d.rows.balancing);
+    body += pair(160, 342, "Charge", d.rows.charge) + pair(294, 342, "Discharge", d.rows.discharge);
     return `<svg class="watch" viewBox="0 0 454 454" role="img" aria-label="${d.title}">
       ${ring(d.soc, c.ring)}${pageDots(2, 1)}${body}</svg>`;
   }
@@ -242,8 +246,8 @@
   }
 
   const screens = [
-    { title: "Just chosen", soc: null, dot: "orange", empty: "No data yet",
-      note: "Right after choosing a BMS for the first time: no snapshot yet. The first connection may show the watch's one-time pairing dialog." },
+    { title: "No data yet", connecting: true,
+      note: "A BMS just chosen, with no snapshot yet. Same screen as Details before its first reading. The first connection may show the watch's one-time pairing dialog." },
     { title: "Live, discharging", dir: "dis", soc: 37, live: true, dot: "green",
       line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
       note: "Step 1. 37% is in the orange zone. Polls every 5 s." },
@@ -274,15 +278,18 @@
     { title: "Full, projected", dir: "full", soc: 100, tier: 1, dot: "red", top: "Updated 8 h ago",
       line1: ["Full"], line2: "",
       note: "Step 9. Charging at 12:00 projected full at 14:30; it holds as Full, muted, until 12 h." },
-    { title: "Projection ran out", dir: "dis", soc: 12, tier: 2, dot: "red", top: "Last seen 3 h ago",
-      line1: ["Discharging", "20:00", " at "], line2: "Projected empty at 21:42",
-      note: "12% at 8.8 A runs out at 21:42. From then on: the last known values, in gray, and when it ran out." },
-    { title: "Live, protection active", dir: "disc", soc: 2, live: true, dot: "green", alert: true,
-      line1: ["Disconnected"], line2: "", foot: ["Cell undervoltage", "Discharge off"],
-      note: "While live, a protection state or a switched-off output replaces voltage and current, in red." },
+    { title: "Empty, projected", dir: "empty", soc: 0, tier: 1, dot: "red", top: "Updated 3 h ago",
+      line1: ["Empty"], line2: "",
+      note: "12% at 8.8 A at 20:00 reaches empty at 21:42; at 23:00 it reads Empty, muted, mirroring Full." },
+    { title: "No data for 12 h", dir: "full", soc: 100, tier: 2, dot: "red", top: "Last seen 12 h ago",
+      line1: ["Full"], line2: "",
+      note: "Step 10. At 12 h the projection stops where it was, Full here, and turns gray, the word alone." },
+    { title: "Live, empty", dir: "empty", soc: 0, live: true, dot: "green", alert: true,
+      line1: ["Empty"], line2: "", foot: ["Cell undervoltage", "Discharge off"],
+      note: "Mains off, battery run out: the BMS cuts off at about 2.8 V a cell and reports 0%. The protection replaces voltage and current, in red." },
     { title: "Bluetooth not responding", dir: "dis", soc: 35, dot: "red", top: "Updated 20 min ago", alert: true,
       line1: ["Discharging", "197 W"], line2: "5 h 47 min left", foot: ["Bluetooth not responding", "Restart the watch"],
-      note: "The watch didn't answer the app's Bluetooth requests within 5 s. The only text message." },
+      note: "The watch didn't confirm the app's Bluetooth setup or a scan change within 5 s. The only text message." },
     { title: "Two BMSes chosen", dir: "dis", soc: 37, live: true, dot: "green", name: "JBD-SP16S020-L8S",
       line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
       note: "With more than one chosen, the current one's name sits on top." },
@@ -297,8 +304,8 @@
       rows: { temps: "35.9 · 33.6 · 33.8 °C", capacity: "138.9 / 140.0 Ah", cycles: "16", balancing: "Cells 3, 5",
         charge: "On", discharge: "On" },
       note: "Near full, the BMS balances the highest cells." },
-    { title: "Details, waiting", soc: 25, dir: "dis", tier: 1, dot: "orange", top: "Updated 2 h ago",
-      note: "No reading in this session yet. Details aren't stored, so nothing shows until live." },
+    { title: "Details, no data yet", connecting: true,
+      note: "No reading in this session yet. Details aren't stored, so this matches the main page's No data yet." },
   ];
 
   const lists = [
@@ -325,9 +332,12 @@
     { title: "Full", name: "JBD-SP16S020-L8S", dir: "full", soc: 100, tier: 1,
       line1: "Full", age: "Updated 8 h ago",
       note: "Holds until 12 h after the snapshot. No rate." },
-    { title: "Projection ran out", name: "JBD-SP16S020-L8S", dir: "dis", soc: 12, tier: 2,
-      line1: "Projected empty at 21:42", age: "Last seen 3 h ago",
-      note: "Gray, with the last known SoC. No rate." },
+    { title: "Empty, projected", name: "JBD-SP16S020-L8S", dir: "empty", soc: 0, tier: 1,
+      line1: "Empty", age: "Updated 3 h ago",
+      note: "Mirrors Full. No rate." },
+    { title: "No data for 12 h", name: "JBD-SP16S020-L8S", dir: "full", soc: 100, tier: 2,
+      line1: "Full", age: "Last seen 12 h ago",
+      note: "Gray, frozen where the projection stopped. No rate." },
     { title: "No BMS", soc: null, note: "Before a BMS is chosen." },
   ];
 

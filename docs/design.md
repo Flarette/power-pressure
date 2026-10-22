@@ -88,9 +88,9 @@ direction, because the center text already shows the direction.
 
 **State.** Only the state word and its triangle carry a state color, chosen
 so it doesn't clash with the zones: blue for `Charging` and `Full`, violet
-for `Discharging`, and blue-gray for `Disconnected`. The watts
-are white, like the other numbers. `Full` and `Disconnected` have no watts
-or time left, so the word stands alone, larger and centered.
+for `Discharging` and `Empty`, and blue-gray for `Disconnected`. The watts
+are white, like the other numbers. `Full`, `Empty`, and `Disconnected` have
+no watts or time left, so the word stands alone, larger and centered.
 
 **Freshness.** Age is measured from the last snapshot. An estimate
 looks like a reading apart from its colors and the missing `Live` mark: no
@@ -101,13 +101,15 @@ every reading, which also tells you the data is live.
 |---|---|---|
 | Live | Full | Readings |
 | Under 60 min | Full | Projected |
-| From 60 min until the projection runs out | Muted versions of the same colors | Projected |
-| After the projection runs out | Gray | The last known values, and when the projection ran out |
+| From 60 min to 12 h | Muted versions of the same colors | Projected |
+| From 12 h | Gray | The projection where it stopped at 12 h, with the state word alone |
 
-A projection runs out when it reaches empty while discharging, or 12 h after
-the last snapshot, whichever comes first. A charging projection that reaches
-full becomes `Full`. `Full` and `Disconnected` hold their SoC and run
-out at 12 h.
+A charging projection that reaches full becomes `Full`, and a discharging
+one that reaches empty becomes `Empty`; each holds until 12 h after the
+last snapshot. `Disconnected` holds its SoC. At 12 h the projection stops:
+the screen turns gray and keeps the SoC and state it had then, with no
+watts and no time left. After 12 h without data, the time left is a guess,
+and the mains have likely changed state.
 
 The direction is drawn as a small triangle, because the watch fonts may lack
 arrow characters.
@@ -116,7 +118,7 @@ arrow characters.
 
 | State | Top line | Center | Bottom |
 |---|---|---|---|
-| Just chosen, first connection | orange `●` alone | `No data yet` on an empty ring | |
+| No data yet: a BMS just chosen, or Details before the first reading | | `Connecting...` alone | |
 | Live, discharging | green `● Live` | `37%`, `Discharging · 197 W`, `6 h 7 min left` | `26.08 V · 7.54 A` |
 | Live, charging | green `● Live` | `60%`, `Charging · 548 W`, `Full in 2 h 30 min` | `27.40 V · 20.00 A` |
 | Live, full | green `● Live` | `100%`, `Full` | `28.40 V · 0.14 A` |
@@ -126,12 +128,14 @@ arrow characters.
 | Opening, searching | orange `● Updated 2 h ago` | `25%`, `Discharging · 197 W`, `4 h 7 min left`, in muted colors | |
 | Not found | red `● Updated 20 min ago` | `35%`, `Discharging · 197 W`, `5 h 47 min left`, in full colors | |
 | Full, projected | red `● Updated 8 h ago` | `100%`, `Full`, in muted colors | |
-| Projection ran out | red `● Last seen 3 h ago` | `12%`, `Discharging at 20:00`, `Projected empty at 21:42`, in gray | |
-| Live, protection active | green `● Live` | `2%`, `Disconnected` | `Cell undervoltage` in red over `Discharge off` |
+| Empty, projected | red `● Updated 3 h ago` | `0%`, `Empty`, in muted colors | |
+| No data for 12 h | red `● Last seen 12 h ago` | `100%`, `Full`, in gray | |
+| Live, empty, protection active | green `● Live` | `0%`, `Empty` | `Cell undervoltage` in red over `Discharge off` |
 | Bluetooth not responding | red `● Updated 20 min ago` | The estimate | `Bluetooth not responding` in red over `Restart the watch` |
 
-The gray screen keeps the last known values and says why it stopped:
-`Projected empty at 21:42`, or `No estimate after 12 h`.
+`Empty` mirrors `Full`. With the mains off, the BMS cuts off at about
+2.8 V a cell and reports 0% with no current: that reads `Empty` live, and a
+discharging projection that reaches 0% reads `Empty` until 12 h.
 
 `Bluetooth not responding` shows when the watch doesn't confirm the app's
 Bluetooth setup (`registerProfile`) or a scan starting or stopping
@@ -143,7 +147,8 @@ connection attempt doesn't count: out of range, one never completes.
 
 A swipe up from the main page. It shows the current BMS's latest reading
 from this session, with the same top line and dot as the main page. Before
-the first reading, its center says `Waiting for data`.
+the first reading, it shows `Connecting...` and nothing else, like a main
+page with no data yet.
 
 | Row | Example |
 |---|---|
@@ -208,7 +213,8 @@ second.
 
 The rate is the cycle's rate as a share of the nominal capacity per hour:
 `-6.0%/h` at 7.54 A from 125.00 Ah, `+16.0%/h` at 20 A. It's hidden for
-`Full` and `Disconnected`, and when the projection has run out.
+`Full`, `Empty`, and `Disconnected`, and from 12 h, when the projection has
+stopped.
 
 ## Finding the BMS
 
@@ -304,11 +310,14 @@ sequenceDiagram
   every 60 s, so a crash loses at most a minute.
 - A snapshot's **state** comes from its mean current and SoC:
 
-  | Mean current | SoC 99% or more | SoC below 99% |
-  |---|---|---|
-  | Below -0.5 A | Discharging | Discharging |
-  | -0.5 A to +0.5 A | Full | Disconnected |
-  | Above +0.5 A | Full | Charging |
+  | Mean current | SoC 99% or more | SoC 1% to 98% | SoC 0% |
+  |---|---|---|---|
+  | Below -0.5 A | Discharging | Discharging | Empty |
+  | -0.5 A to +0.5 A | Full | Disconnected | Empty |
+  | Above +0.5 A | Full | Charging | Charging |
+
+  `Empty` mirrors `Full`: charging at 0% stays `Charging`, as discharging
+  at 100% stays `Discharging`.
 
   The inverter's 30 W is about 1.2 A at 26 V, so a blackout always reads as
   discharging, even with nothing else on. SoC from 99% shows as `100%`, so
@@ -367,14 +376,12 @@ rate(cycle)                          # amperes; negative while discharging
   return last.meanCurrent             # one session only: less certain
 
 estimate(cycle, now)
-  elapsed = now - last.time
-  if elapsed > 12 h
-    return last known values, "No estimate after 12 h"
-  if state is Full or Disconnected
+  elapsed = min(now - last.time, 12 h)       # gray from 12 h, frozen there
+  if state is Full, Empty, or Disconnected
     return last known values, projected flat
   capacity = last.capacity + rate * elapsed
   if discharging and capacity <= 0
-    return last known values, "Projected empty at <time>"
+    return Empty
   if charging and capacity >= nominal
     return Full
   soc      = capacity / nominal * 100        # 99% or more shows as 100%
@@ -405,7 +412,7 @@ from the phone app's screenshot: 37% and 6 h 7 min left at 7.54 A.
 | 7 | Tue 09:00, live. Discharging, 52.00 Ah (42%). Gap of 15 h. Snapshot D. | [D] | Rate is D's mean current |
 | 8 | Tue 12:00, live. Charging, mean +20.00 A, 75.00 Ah (60%), 27.40 V. Direction changed. Snapshot E. | [E] | `60%`, `Charging · 548 W`, `Full in 2 h 30 min` |
 | 9 | Tue 20:00, not found. 8 h since E; the projection reached full at 14:30. | [E] | Muted. `100%`, `Full`, `Updated 8 h ago` |
-| 10 | Wed 00:00, not found. 12 h since E. | [E] | Gray. `60%`, `Charging at 12:00`, `No estimate after 12 h` |
+| 10 | Wed 00:00, not found. 12 h since E. | [E] | Gray. `100%`, `Full`, `Last seen 12 h ago` |
 
 ## BMS protocol
 
@@ -582,7 +589,8 @@ Still to check, in WP8's test on the watch:
 | Background refresh every 5 minutes or more | Costs watch battery and briefly blocks the phone app each time (decision 7). |
 | `~` on estimates | Color already marks old data, and the extra glyph adds noise. |
 | A ring colored by direction | The ring shows how much is left; the center text already shows the direction. |
-| Gray after a fixed 6 h | What matters is how long the battery lasts, not how long a blackout lasts (decision 17). |
+| Gray after a fixed 6 h | What matters is how long the battery lasts, not how long a blackout lasts (decision 34). |
+| A gray screen with the last known values and when the projection ran out | Reaching empty or full already says the direction and the end; the extra lines were noise (decisions 33 and 34). |
 | A dead band of ±2 A | It would hide a blackout with only the inverter and a router running, about 1.5 A (decision 19). |
 | Readings with no current staying in a cycle | After a full battery, a discharge rate would spread over the hours spent full (decision 20). |
 | Gray when a charging projection reaches full | Full is the steady state while the mains are on (decision 21). |
@@ -628,7 +636,7 @@ Decisions 1 to 21 were made on 21 October 2026, and 22 to 32 on 22 October
 | 14 | Replaced by 27. The name stays on top when more than one BMS has been chosen. |
 | 15 | Replaced by 29. |
 | 16 | While live, an active protection state or a switched-off output replaces voltage and current on the bottom line, in red. Estimates don't show it. |
-| 17 | Estimates turn gray when the projection reaches empty, or 12 h after the last snapshot, whichever comes first. The gray screen keeps the last known values and says when the projection ran out. |
+| 17 | Replaced by 34. |
 | 18 | From 99% SoC and not discharging, the screen shows `100%` and `Full`, with no watts or time left. While discharging, it shows `Discharging`, even at 100%. |
 | 19 | Below 99% with no current, the screen shows `Disconnected`, with no watts or time left. The dead band stays at ±0.5 A, below the inverter's 1.2 A. |
 | 20 | Any change of state among `Charging`, `Discharging`, `Full`, and `Disconnected` starts a new cycle. |
@@ -644,4 +652,7 @@ Decisions 1 to 21 were made on 21 October 2026, and 22 to 32 on 22 October
 | 30 | The app releases the BMS when it leaves the screen. A dropped connection keeps its pairing, so the watch can reconnect, and the values freeze. |
 | 31 | A dot before the top line shows the connection: green, orange, or red. |
 | 32 | A Details page shows the rest of the basic-information reply: temperatures, capacity, cycles, switches, and balancing. Cell voltages wait for version 2. |
+| 33 | `Empty` mirrors `Full`: 0% while not charging reads `0%` and `Empty`, the word alone, live or projected. A discharging projection that reaches empty shows `Empty` until 12 h after the snapshot. |
+| 34 | At 12 h after the last snapshot, the projection stops and turns gray, keeping the SoC and state it had then, with the word alone. No `Projected empty at` or `No estimate after 12 h` lines. |
+| 35 | A page with no data yet, the main page of a BMS just chosen or Details before the first reading, shows `Connecting...` and nothing else. |
 
