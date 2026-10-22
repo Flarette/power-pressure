@@ -115,8 +115,10 @@ module ModelCases {
         return ok;
     }
 
+    // S3: every main page has page 0.
     function checkPage(logger as Logger, model as ScreenModel, expected as Dictionary<String, Object or Null>)
             as Boolean {
+        expected.put("page", 0);
         return check(logger, pageFields(model), expected);
     }
 
@@ -136,7 +138,7 @@ module ModelCases {
     // S3's P2: step 1's reading, live, on one chosen BMS.
     function p2() as Dictionary<String, Object or Null> {
         return {
-            "connecting" => false, "name" => null, "page" => 0,
+            "connecting" => false, "name" => null,
             "dot" => DOT_LIVE, "top" => "Live", "soc" => "37", "socColor" => WHITE,
             "ringFill" => 37, "ringColor" => GREEN,
             "word" => "Discharging", "wordColor" => VIOLET, "rest" => "197 W", "restColor" => WHITE,
@@ -149,7 +151,7 @@ module ModelCases {
     // S3's P10: step 2's estimate, from the stored cycle [A], with the BMS out of reach.
     function p10() as Dictionary<String, Object or Null> {
         return {
-            "connecting" => false, "name" => null, "page" => 0,
+            "connecting" => false, "name" => null,
             "dot" => DOT_LOST, "top" => "Updated 20 min ago", "soc" => "35", "socColor" => WHITE,
             "ringFill" => 35, "ringColor" => GREEN,
             "word" => "Discharging", "wordColor" => VIOLET, "rest" => "197 W", "restColor" => WHITE,
@@ -164,7 +166,7 @@ module ModelCases {
         return {
             "connecting" => true, "name" => null, "dot" => null, "top" => null, "soc" => null, "ringFill" => 0,
             "word" => null, "rest" => null, "triangle" => TRIANGLE_NONE, "alone" => false, "line2" => null,
-            "foot" => null, "action" => null, "page" => 0
+            "foot" => null, "action" => null
         } as Dictionary<String, Object or Null>;
     }
 
@@ -249,7 +251,7 @@ function s3P3ShowsALiveCharge(logger as Logger) as Boolean {
     var model = ModelCases.onePage(STATUS_LIVE, ModelCases.reading(2740, 2000, 7500, 60), e,
         CycleCases.cycleAfter(4), e.time);
     return ModelCases.checkPage(logger, model, {
-        "connecting" => false, "name" => null, "page" => 0,
+        "connecting" => false, "name" => null,
         "dot" => ModelCases.DOT_LIVE, "top" => "Live", "soc" => "60", "socColor" => ModelCases.WHITE,
         "ringFill" => 60, "ringColor" => ModelCases.GREEN,
         "word" => "Charging", "wordColor" => ModelCases.BLUE, "rest" => "548 W", "restColor" => ModelCases.WHITE,
@@ -305,21 +307,21 @@ function s3P6ShowsALiveDischargeInTheRedZone(logger as Logger) as Boolean {
     } as Dictionary<String, Object or Null>);
 }
 
-// R35: 2 replies missed, 10 s on; the values stay on the latest reading.
+// R35: 2 replies missed; 10 min on, every value, the time left included, stays on the latest reading.
 (:test)
 function s3P7ShowsTheFrozenReadingWhileTrying(logger as Logger) as Boolean {
     var a = CycleCases.a();
-    var model = ModelCases.onePage(STATUS_TRYING, ModelCases.readingA(), a, [] as Array<Snapshot>, a.time + 10);
+    var model = ModelCases.onePage(STATUS_TRYING, ModelCases.readingA(), a, [] as Array<Snapshot>, a.time + 600);
     var expected = ModelCases.p2();
     expected.put("dot", ModelCases.DOT_TRYING);
     return ModelCases.checkPage(logger, model, expected);
 }
 
-// R35: a drop not back after 10 s of trying, 20 s on.
+// R35: a drop not back after 10 s of trying; 10 min on, every value stays on the latest reading.
 (:test)
 function s3P8ShowsTheFrozenReadingWhenLost(logger as Logger) as Boolean {
     var a = CycleCases.a();
-    var model = ModelCases.onePage(STATUS_LOST, ModelCases.readingA(), a, [] as Array<Snapshot>, a.time + 20);
+    var model = ModelCases.onePage(STATUS_LOST, ModelCases.readingA(), a, [] as Array<Snapshot>, a.time + 600);
     var expected = ModelCases.p2();
     expected.put("dot", ModelCases.DOT_LOST);
     return ModelCases.checkPage(logger, model, expected);
@@ -473,11 +475,11 @@ function pageHidesTheNameWithNoData(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, model, ModelCases.connecting());
 }
 
-// R32: STUCK's lines replace the volts and amps under the frozen reading.
+// R32: STUCK's lines replace the volts and amps under the frozen reading, 10 min on.
 (:test)
 function pageShowsBluetoothNotRespondingUnderAReading(logger as Logger) as Boolean {
     var a = CycleCases.a();
-    var model = ModelCases.onePage(STATUS_STUCK, ModelCases.readingA(), a, [] as Array<Snapshot>, a.time + 10);
+    var model = ModelCases.onePage(STATUS_STUCK, ModelCases.readingA(), a, [] as Array<Snapshot>, a.time + 600);
     var expected = ModelCases.p2();
     expected.put("dot", ModelCases.DOT_LOST);
     expected.put("foot", "Bluetooth not responding");

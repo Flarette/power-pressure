@@ -59,7 +59,6 @@ class DetailsModel {
     var discharge as String or Null;
     var valueColor as Number;
 
-    // An empty page, which Pages.details fills in.
     function initialize() {
         connecting = false;
         ringFill = 0;
@@ -86,7 +85,6 @@ class ListModel {
     var emptyColor as Number;
     var empty2 as String or Null;      // "Still searching"
 
-    // An empty list, which Pages.list fills in.
     function initialize() {
         rows = [] as Array<ListRow>;
         emptyColor = Palette.LABEL;
@@ -106,12 +104,15 @@ module Pages {
     function page(status as Status, reading as Reading or Null, live as Snapshot or Null, cycle as Array<Snapshot>,
             now as Number, name as String or Null) as ScreenModel {
         var model = new ScreenModel();
-        // R4 and D28: the session's snapshot so far joins the cycle, whatever the status.
-        var estimate = Cycle.estimate(live == null ? cycle : Cycle.append(cycle, live), now);
         if (reading != null && live != null) {
-            showLive(model, reading, Cycle.stateOf(live.current, reading.soc), estimate);
+            // R4 and R35: the time left from the cycle with the session's snapshot, at the snapshot's time, so it
+            // freezes on the latest reading with the other values.
+            var frozen = Cycle.estimate(Cycle.append(cycle, live), live.time);
+            showLive(model, reading, Cycle.stateOf(live.current, reading.soc), frozen);
             showFoot(model, status, reading);
         } else {
+            // D28: the session's snapshot so far joins the cycle, whatever the status.
+            var estimate = Cycle.estimate(live == null ? cycle : Cycle.append(cycle, live), now);
             if (estimate != null) {
                 showEstimate(model, estimate, now);
             } else {
