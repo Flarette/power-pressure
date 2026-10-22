@@ -8,6 +8,9 @@ DEVICE := venu3
 APP_PRG := bin/power-pressure.prg
 MOCK_PRG := bin/power-pressure-mock.prg
 TEST_PRG := bin/power-pressure-test.prg
+# The watch names the app's log after the .prg it installed, GARMIN/APPS/LOGS/POWER-PRESSURE.TXT, so the release
+# keeps the live build's name, in a folder of its own so that neither overwrites the other.
+RELEASE_PRG := bin/release/power-pressure.prg
 TEST_TIMEOUT := 60
 SIM_APPS = $$TMPDIR/com.garmin.connectiq/GARMIN/APPS
 # The simulator files settings and Storage under the first prg name it ran for the app id:
@@ -30,7 +33,7 @@ define compile
 	@if grep -q WARNING $(2).log; then echo "error: compiler warnings in $(2).log" >&2; exit 1; fi
 endef
 
-.PHONY: build build-mock test test-run sim sim-scenario shot restart-sim hold-sim simulator screenshot
+.PHONY: build build-mock test test-run sideload sim sim-scenario shot restart-sim hold-sim simulator screenshot
 
 build:
 	$(call compile,monkey.jungle,$(APP_PRG),)
@@ -56,6 +59,14 @@ test-run:
 	if [ -z "$$summary" ]; then echo "error: no test summary" >&2; exit 1; fi; \
 	if [[ "$$summary" == passed=0,* ]]; then echo "error: no tests ran" >&2; exit 1; fi; \
 	if [[ "$$summary" != *"failed=0, errors=0" ]]; then echo "error: $$summary" >&2; exit 1; fi
+
+# A release build for the watch: debug information stripped, with the same behavior. It doesn't use the simulator.
+sideload:
+	@mkdir -p $(dir $(RELEASE_PRG))
+	$(call compile,monkey.jungle,$(RELEASE_PRG),-r)
+	open -a /Applications/OpenMTP.app
+	open -R $(RELEASE_PRG)
+	@echo "copy $(RELEASE_PRG) to GARMIN/APPS on the watch"
 
 # Outside the lock, each of these runs again inside it.
 ifndef SIM_LOCKED
