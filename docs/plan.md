@@ -1151,3 +1151,36 @@ overwriting the last one. Part of Run 5 was lost that way.
     unknown.
 - The details, and the design doc, screens, and plan changes they cause,
   go back to the owner before WP8.
+
+### 22 October 2026, redesign rulings
+
+The owner accepted every recommendation:
+
+- **Q12:** the glance stays out of Bluetooth (R5 stands). The glance and
+  the app are separate runs, and a result handed over through Storage
+  would connect the slow way.
+- **Q13:** the top line's dot carries the connection: green while readings
+  arrive, orange while trying (searching, connecting, or 2 replies
+  missed, with the values frozen), red when the BMS isn't found within
+  10 s. The app keeps searching. The bottom line shows voltage and current
+  only from a live session. `Bluetooth not responding` / `Restart the
+  watch` is the only text message.
+- **Q14:** START opens a list of the BMSes advertising now, strongest
+  first, each with its name and its signal in dBm, live, with the current
+  BMS marked. Choosing one returns to the main page and connects. START in
+  the list clears it and scans again. With nothing in 10 s it reads `No
+  BMS found` and keeps scanning.
+- **Q15:** the app switches only among BMSes the owner has chosen. It
+  connects to the current one as soon as it's heard; if it isn't heard
+  within 2 s and other chosen ones are, it switches to the most recently
+  used of those.
+- **Q16:** one `Details` page, a swipe up from the main page, shows what
+  the basic-information reply holds beyond the main page: the
+  temperatures, the cycle count, the capacity, the two switches, and the
+  balancing cells. Cell voltages need a second request and wait for
+  version 2. The page dots count these pages.
+- **Q17:** no `Forget` in version 1 (R15 goes). The app keeps up to 8
+  chosen BMSes and drops the least recently used for a ninth.
+- Next: the design doc and the screens are revised for the owner's review;
+  the plan's register, spec tables, and work packages follow once the
+  screens are approved.
