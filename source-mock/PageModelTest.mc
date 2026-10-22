@@ -39,7 +39,7 @@ module ModelCases {
         return reading(2608, -754, 4612, 37);
     }
 
-    // Pages.page for one chosen BMS, whose name the page must not show (R14).
+    // Pages.page for one chosen BMS (R14).
     function onePage(status as Status, reading as Reading or Null, live as Snapshot or Null,
             cycle as Array<Snapshot>, now as Number) as ScreenModel {
         return Pages.page(status, reading, live, cycle, now, null);
@@ -115,7 +115,7 @@ module ModelCases {
         return ok;
     }
 
-    // S3: every main page has page 0.
+    // S3
     function checkPage(logger as Logger, model as ScreenModel, expected as Dictionary<String, Object or Null>)
             as Boolean {
         expected.put("page", 0);
@@ -161,7 +161,7 @@ module ModelCases {
         } as Dictionary<String, Object or Null>;
     }
 
-    // R38: Connecting... and nothing else; D39 adds the dot and STUCK's lines.
+    // R38 and D39
     function connecting() as Dictionary<String, Object or Null> {
         return {
             "connecting" => true, "name" => null, "dot" => null, "top" => null, "soc" => null, "ringFill" => 0,
@@ -170,7 +170,7 @@ module ModelCases {
         } as Dictionary<String, Object or Null>;
     }
 
-    // An estimate that stopped at 12 h (R17, D36): gray, its word alone, and nothing that changes.
+    // An estimate that stopped at 12 h (R17, D36).
     function stopped(soc as Number, word as String) as Dictionary<String, Object or Null> {
         return {
             "connecting" => false, "name" => null, "dot" => DOT_LOST, "top" => "Last seen 12 h ago",
@@ -208,7 +208,7 @@ module DetailsCases {
         } as Dictionary<String, Object or Null>;
     }
 
-    // R38: Connecting... and nothing else; D39 adds the dot.
+    // R38 and D39
     function connecting(dot as Number or Null) as Dictionary<String, Object or Null> {
         return {
             "connecting" => true, "dot" => dot, "top" => null, "ringFill" => 0, "temperatures" => null,

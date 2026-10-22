@@ -12,7 +12,7 @@ module FormatCases {
         return ok;
     }
 
-    // S6: time to full follows the time left's rules.
+    // S6
     function durations(logger as Logger, label as String, seconds as Number, span as String) as Boolean {
         var ok = same(logger, label + " left", Format.timeLeft(seconds), span + " left");
         return same(logger, label + " to full", Format.fullIn(seconds), "Full in " + span) && ok;

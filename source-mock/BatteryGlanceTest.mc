@@ -156,7 +156,7 @@ function glanceFitsAThreeDigitRate(logger as Logger) as Boolean {
     }
 }
 
-// S4: a bar of 0 draws the track only (G5); a sliver keeps the 12 px rounded ends.
+// S4: a sliver keeps the 12 px rounded ends.
 (:test)
 function glanceBarFillsItsShareOfTheTrack(logger as Logger) as Boolean {
     var ok = LayoutCases.equal(logger, "empty", GlanceLayout.barFill(162, 0), 0);

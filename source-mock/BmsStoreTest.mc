@@ -503,3 +503,18 @@ function storeSavesACycleItReadsBack(logger as Logger) as Boolean {
         box.restore();
     }
 }
+
+(:test)
+function storeHandleIsNullForAMissingKeyOrAnotherValue(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        var ok = CycleCases.equal(logger, store.handle("1"), null);
+        Storage.setValue("scan-1", 42);
+        ok = CycleCases.equal(logger, store.handle("1"), null) && ok;
+        Storage.setValue("scan-2", "h2");
+        return CycleCases.equal(logger, store.handle("2"), "h2") && ok;
+    } finally {
+        box.restore();
+    }
+}

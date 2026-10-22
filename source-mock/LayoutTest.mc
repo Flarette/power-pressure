@@ -144,19 +144,14 @@ function painterFindsRobotoOnVenu3(logger as Logger) as Boolean {
     return LayoutCases.equal(logger, "vector font", new Painter().font(24) instanceof Graphics.VectorFont, true);
 }
 
+// token-pressure's measured line height, 1.17 times the CSS size, is 28 px at 24 and 33 px at 28, and the font's ascent
+// on venu3 is 22 and 26 px. The middle is half the line height below the top.
 (:test)
 function painterBoxesALineAroundItsBaseline(logger as Logger) as Boolean {
     var painter = new Painter();
-    var box = painter.extent(100, 24);
-    var middle = painter.middle(ViewCases.dc(), 100, 24);
-    var ok = true;
-    if (!(box[0] < 100 && box[1] > 100)) {
-        logger.error("box " + box + " doesn't hold the baseline 100");
-        ok = false;
-    }
-    if (!(middle > box[0] && middle < box[1])) {
-        logger.error("middle " + middle + " outside the box " + box);
-        ok = false;
-    }
-    return ok;
+    var dc = ViewCases.dc();
+    var ok = LayoutCases.equal(logger, "top line box", painter.extent(97, 24), [75, 103]);
+    ok = LayoutCases.equal(logger, "top line middle", painter.middle(dc, 97, 24), 89) && ok;
+    ok = LayoutCases.equal(logger, "word line box", painter.extent(294, 28), [268, 301]) && ok;
+    return LayoutCases.equal(logger, "word line middle", painter.middle(dc, 294, 28), 284) && ok;
 }

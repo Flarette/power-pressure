@@ -133,3 +133,27 @@ function batteryDelegateBackLeavesDetailsForTheMainPage(logger as Logger) as Boo
     ok = CycleCases.equal(logger, delegate.onBack(), true) && ok;
     return CycleCases.equal(logger, view.details(), false) && ok;
 }
+
+(:test)
+function listViewStartsAgainFromTheFirstRowWhenItDropsItsRows(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var run = new SessionRun(true);
+        run.session.openList();
+        run.found("JBD-A", -50, "hA");
+        run.found("JBD-B", -60, "hB");
+        run.found("JBD-C", -70, "hC");
+        run.found("JBD-D", -80, "hD");
+        var view = new BmsListView(run.session);
+        var dc = ViewCases.dc();
+        view.onUpdate(dc);
+        view.scroll(1);
+        view.onUpdate(dc);
+        var ok = CycleCases.equal(logger, view.rowAt(227, 150), 1);
+        view.dropRows();
+        view.onUpdate(dc);
+        return CycleCases.equal(logger, view.rowAt(227, 150), 0) && ok;
+    } finally {
+        box.restore();
+    }
+}

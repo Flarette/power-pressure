@@ -432,7 +432,6 @@ class MockLink {
         }
     }
 
-    // A scan-state change, confirmed after the scan delay.
     private function setScanState(on as Boolean) as Void {
         cancel([FOUND] as Array<Number>);
         var delay = scenario.delay("scan");
@@ -447,7 +446,6 @@ class MockLink {
         }
     }
 
-    // pairDevice: a BMS out of range never connects, as on the watch.
     private function pair(handle as Handle) as Void {
         unpair();
         paired = scenario.indexOf(handle);

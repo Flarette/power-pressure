@@ -256,8 +256,7 @@ class PowerPressureApp extends Application.AppBase {
         Complication.publish(value);
     }
 
-    // D43: every call that drops the session's rows also drops what the list drew, so a tap never refers to rows the
-    // session no longer holds.
+    // D43
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     private function dropRows() as Void {
         var list = self.list;

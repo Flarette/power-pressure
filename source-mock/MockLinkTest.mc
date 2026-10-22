@@ -711,3 +711,34 @@ function mockReplayNeverConnectsABmsOutOfRange(logger as Logger) as Boolean {
     link.run(60000);
     return CycleCases.equal(logger, listener.text(), "registered true");
 }
+
+// The property can't be removed from a test, so only values that name no scenario are checked.
+(:test)
+function mockScenarioPickedFallsBackTo0(logger as Logger) as Boolean {
+    var saved = Properties.getValue("mockScenario");
+    try {
+        Properties.setValue("mockScenario", 5);
+        var ok = CycleCases.equal(logger, MockScenario.picked(), 5);
+        var invalid = [-1, MockScenario.COUNT, 99] as Array<Number>;
+        for (var i = 0; i < invalid.size(); i++) {
+            Properties.setValue("mockScenario", invalid[i]);
+            ok = CycleCases.equal(logger, MockScenario.picked(), 0) && ok;
+        }
+        return ok;
+    } finally {
+        Properties.setValue("mockScenario", saved);
+    }
+}
+
+(:test)
+function mockScenarioParseRejectsLowerCaseHex(logger as Logger) as Boolean {
+    var frame = "DD0300260A30FD0E120430D40010207800000000000010250308030C100BF90BFC000000000000000000FA6977";
+    var ok = CycleCases.equal(logger, MockScenario.parse({"frames" => [frame]}) != null, true);
+    return CycleCases.equal(logger, MockScenario.parse({"frames" => [frame.toLower()]}), null) && ok;
+}
+
+(:test)
+function mockScenarioParseRejectsAnOddLengthHex(logger as Logger) as Boolean {
+    var frame = "DD0300260A30FD0E120430D40010207800000000000010250308030C100BF90BFC000000000000000000FA6977";
+    return CycleCases.equal(logger, MockScenario.parse({"frames" => [frame + "7"]}), null);
+}

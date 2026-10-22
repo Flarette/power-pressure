@@ -198,7 +198,7 @@ class BatteryGlance extends WatchUi.GlanceView {
         }
     }
 
-    // Roboto at a CSS size (D9), or the glance font where vector fonts are missing.
+    // D9
     private function font(css as Number) as FontType {
         var font = fonts.get(css);
         if (font == null) {

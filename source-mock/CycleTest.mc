@@ -126,8 +126,7 @@ module CycleCases {
         return equal(logger, Cycle.tierOf(estimate, now), tier) && ok;
     }
 
-    // D25: a stored snapshot at SoC 37 whose state its current disagrees with projects flat, showing nothing
-    // that changes, and stops at exactly 12 h (D32).
+    // D25 and D32, for a stored snapshot at SoC 37 whose state its current disagrees with.
     function storedProjectsFlat(logger as Logger, current as Number, state as State) as Boolean {
         var start = at(0, 9, 0);
         var stored = Snapshot.fromArray([start, 4612, NOMINAL, 37, current, 2608, state as Number]);
@@ -307,7 +306,7 @@ function x6StopsMidProjectionAt12h(logger as Logger) as Boolean {
     return CycleCases.flat(logger, cycle, CycleCases.at(1, 8, 0), 29, STATE_DISCHARGING, true, TIER_GRAY) && ok;
 }
 
-// R9 and D32: C's 20 h 50 min, 11 h 59 min on, is still a muted projection; at 12 h it stops in gray.
+// R9 and D32: C's 20 h 50 min, 11 h 59 min on, leaves 8 h 51 min.
 (:test)
 function tierMutesAt11h59MinAndGraysAt12h(logger as Logger) as Boolean {
     var cycle = CycleCases.cycleAfter(3);
@@ -371,7 +370,7 @@ function estimateShows99PercentAs100WhileDischarging(logger as Logger) as Boolea
         && CycleCases.equal(logger, shown98.state, STATE_DISCHARGING) && ok;
 }
 
-// D12: a span of 10 min or more uses the slope, here -600 against a mean current of -400.
+// D12: here -600 against a mean current of -400.
 (:test)
 function rateUsesTheSlopeFromASpanOf600s(logger as Logger) as Boolean {
     var start = CycleCases.at(0, 9, 0);
@@ -581,4 +580,30 @@ function snapshotFromArrayAcceptsTheEmptyState(logger as Logger) as Boolean {
         return false;
     }
     return CycleCases.equal(logger, back.state, STATE_EMPTY) && ok;
+}
+
+// R25: 1000 at 8.80 A empties in 4091 s, but the BMS reports 2%, so 1 h on the projection reads 2 - 7.04.
+(:test)
+function estimateShowsANegativeProjectionAs0(logger as Logger) as Boolean {
+    var low = CycleCases.snapshot(CycleCases.at(0, 9, 0), 1000, 2, -880, 2560);
+    var estimate = CycleCases.estimateAt(logger, [low] as Array<Snapshot>, low.time + 3600);
+    if (estimate == null) {
+        return false;
+    }
+    var ok = CycleCases.equal(logger, estimate.soc, 0);
+    return CycleCases.equal(logger, estimate.state, STATE_DISCHARGING) && ok;
+}
+
+// D25
+(:test)
+function snapshotFromArrayRejectsANegativeNominalCapacity(logger as Logger) as Boolean {
+    return CycleCases.equal(logger, Snapshot.fromArray([1792400520, 4612, -12500, 37, -754, 2608, 0]), null);
+}
+
+// D25
+(:test)
+function estimateIsNullForANegativeNominalCapacity(logger as Logger) as Boolean {
+    var start = CycleCases.at(0, 9, 0);
+    var snapshot = new Snapshot(start, 4612, -12500, 37, -754, 2608, STATE_DISCHARGING);
+    return CycleCases.equal(logger, Cycle.estimate([snapshot] as Array<Snapshot>, start + 600), null);
 }

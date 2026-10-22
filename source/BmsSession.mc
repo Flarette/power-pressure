@@ -230,7 +230,7 @@ class BmsSession {
         return latest;
     }
 
-    // R1 and D16: the latest reading's time, capacities, SoC, and voltage, with the mean of every reading's current.
+    // R1 and D16
     function liveSnapshot() as Snapshot or Null {
         var reading = latest;
         if (reading == null || count == 0) {
@@ -265,7 +265,7 @@ class BmsSession {
         return entries;
     }
 
-    // R33: 10 s into the list's scan with no row.
+    // R33
     function listWaited() as Boolean {
         return listing && sightings.size() == 0 && clock.nowMs() - listSince >= LIST_WAIT_MS;
     }

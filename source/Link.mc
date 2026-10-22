@@ -28,7 +28,7 @@ typedef LinkListener as interface {
 
 module Links {
 
-    // R13: a name that starts with "JBD-", or service FF00 among the advertised ones.
+    // R13
     function keeps(name as String or Null, listsFf00 as Boolean) as Boolean {
         return listsFf00 || (name != null && name.find("JBD-") == 0);
     }

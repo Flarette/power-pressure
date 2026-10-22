@@ -92,7 +92,7 @@ class ListModel {
 
 module Pages {
 
-    // S3, by the lowest set bit of Reading.protection.
+    // S3
     const PROTECTIONS = ["Cell overvoltage", "Cell undervoltage", "Pack overvoltage", "Pack undervoltage",
         "Charge overheat", "Charge too cold", "Discharge overheat", "Discharge too cold", "Charge overcurrent",
         "Discharge overcurrent", "Short circuit", "BMS chip error", "Outputs locked"] as Array<String>;
@@ -240,8 +240,7 @@ module Pages {
         }
     }
 
-    // R16 and S3: [the protection label, the switched-off output], or [the output, null] with no protection bit, or
-    // null with neither.
+    // [the protection label, the switched-off output], [the output, null], or null (R16, S3).
     function alertOf(reading as Reading) as [String, String or Null] or Null {
         var output = outputOff(reading);
         var protection = protectionOf(reading.protection);
@@ -251,7 +250,7 @@ module Pages {
         return output == null ? null : [output, null] as [String, String or Null];
     }
 
-    // S3: the switched-off output, or null when both are on.
+    // S3
     function outputOff(reading as Reading) as String or Null {
         if (!reading.chargeOn && !reading.dischargeOn) {
             return "Outputs off";
