@@ -980,6 +980,9 @@ temperatures and 9 trailing bytes decodes.
 
 ### WP14: Empty and the 12 h stop
 
+**Done** at `39ba4f2`, with no fixes from its agent. WP17 presents Empty
+and stopped words on the page and glance (D36).
+
 **Scope:** `source/Cycle.mc`, `source-mock/CycleTest.mc`, and, only so the
 build stays green, the lines of `source/PageModel.mc` and
 `source/GlanceModel.mc` that read `runOut` or `runOutAt`, with their tests.
