@@ -159,6 +159,8 @@ review.
 | D42 | Poll pacing, as the Link has no write callback: the first `REQUEST_BASIC` goes from `onReady`; each later one from `tick`, 5 s after the previous send and only once its reply has arrived; a request with no reply 3 s after its send is resent from `tick`; nothing is sent while disconnected. |
 | D43 | A list row's name is the advertisement's latest name, else the saved name through `keyOf`, else `BMS <n>` by D29's rule, counting saved names and earlier nameless rows in the order found (D18). `choose` saves the name the row showed. |
 | D44 | `tick` returns true when a callback or call changed what the pages show, when the status or `listWaited` changes, and when the UTC minute turns over, so ages and estimates are at most 59 s late. |
+| D45 | The watch has only Roboto Regular, so a heavier weight is drawn as extra passes, about 1.7% of the size for medium and 4% (at least 1 px) for semibold and bold. Medium below about 30 px therefore draws as regular; the simulator's screens match the mockup that way. |
+| D46 | The rule that behavior callbacks return false applies to `onSelect`, which START and a tap both raise first (probe question 3). BACK raises `onBack` and then `onKey`, so the delegates may act on BACK in `onBack`. |
 
 ## Environment
 
@@ -1091,6 +1093,8 @@ temperatures (D41). The old rows' tests go.
 
 ### WP8: Session
 
+**Done** at `bdfecfc`, with fixes `d129a96` and `bfda175`.
+
 **Scope:** `source/BmsSession.mc`, `source-mock/FakeLink.mc` `(:test)`,
 a fake clock in the tests, and `source-mock/BmsSessionTest.mc`.
 
@@ -1823,3 +1827,19 @@ rewrote the plan to match, in place:
   failed change isn't measured, so the session doesn't depend on it: a
   failed confirmation sets STUCK, ends every open wait, and marks the scan
   to be requested again. A reply then clears STUCK for good.
+
+### 22 October 2026, WP10 review
+
+- **WP10 landed at `c32aefb`.** All 23 S3 screenshots match their rows and
+  the approved mockup; the orchestrator compared them in the browser pane.
+  WP8's fixups landed on top as `d129a96` and `bfda175`; `make test`
+  passes 230 tests.
+- **Fixup for WP10 (Codex and orchestrator agree):** a tap in the list
+  hit-tests the rows as last drawn, not a scroll position not yet drawn
+  (D43); a swipe up or down on either page switches to the other page, as
+  R14 and the design's input table say; and the Details page's paired
+  values (Cycles and Balancing, Charge and Discharge) are bounded by their
+  column as well as the ring, so a long balancing list can't run into the
+  cycle count.
+- **Accepted as drawn:** medium weight below about 30 px (D45), and BACK
+  handled in `onBack` (D46).
