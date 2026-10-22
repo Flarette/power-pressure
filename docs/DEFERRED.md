@@ -8,3 +8,5 @@
 - WP13: `docs/probe.md` still tells the owner to run `make probe`, which WP13 removed with the rest of the probe (D30).
 - WP13: the comment above `indexOfHandle` in `source/BmsStore.mc` still calls probe question 9 open; probe v2 answered it (`equals` matched in all seven launches).
 - WP14: `Glances.word` and `Glances.alone` in `source/GlanceModel.mc` have no case for `STATE_EMPTY`, and `Palette.state` colors it blue, so until WP15 and WP17 an Empty estimate reads `Disconnected` in blue on the page and the glance, not alone. WP14 deleted the X2 page and glance tests (`s3P12`, `s4G5`) rather than assert that.
+- WP15: `s3P7ShowsALiveDischargeInTheRedZone` in `source-mock/PageModelTest.mc` now expects an orange ring, as R10's new zones put SoC 12 in orange, but its name still says red: WP15 could change only the expected colors in that file.
+- WP15: `Format.temperatures` of an empty array returns ` °C`. S6 doesn't say what a BMS with no temperature sensors shows, so `DetailsModel.temperatures` (WP17) decides.

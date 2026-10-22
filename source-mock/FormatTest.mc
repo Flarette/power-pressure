@@ -4,13 +4,6 @@ import Toybox.Test;
 // Expected strings come from S6, D11, D26, and D27, not from the code under test.
 (:test)
 module FormatCases {
-    // Mon 19 October 2026 00:00 UTC.
-    const MON = 1792368000;
-
-    function at(hour as Number, minute as Number) as Number {
-        return MON + hour * 3600 + minute * 60;
-    }
-
     function same(logger as Logger, label as String, actual as String, expected as String) as Boolean {
         var ok = expected.equals(actual);
         if (!ok) {
@@ -132,44 +125,6 @@ function ageRoundsMinutesHoursAndDaysDown(logger as Logger) as Boolean {
 }
 
 (:test)
-function clockReads24HourTimesWithTwoDigitHours(logger as Logger) as Boolean {
-    var ok = FormatCases.same(logger, "00:00", Format.clock(FormatCases.at(0, 0), 0, true), "00:00");
-    ok = FormatCases.same(logger, "09:42", Format.clock(FormatCases.at(9, 42), 0, true), "09:42") && ok;
-    ok = FormatCases.same(logger, "12:00", Format.clock(FormatCases.at(12, 0), 0, true), "12:00") && ok;
-    return FormatCases.same(logger, "21:42", Format.clock(FormatCases.at(21, 42), 0, true), "21:42") && ok;
-}
-
-(:test)
-function clockReads12HourTimesWithAmOrPm(logger as Logger) as Boolean {
-    var ok = FormatCases.same(logger, "00:00", Format.clock(FormatCases.at(0, 0), 0, false), "12:00 AM");
-    ok = FormatCases.same(logger, "09:42", Format.clock(FormatCases.at(9, 42), 0, false), "9:42 AM") && ok;
-    ok = FormatCases.same(logger, "12:00", Format.clock(FormatCases.at(12, 0), 0, false), "12:00 PM") && ok;
-    return FormatCases.same(logger, "21:42", Format.clock(FormatCases.at(21, 42), 0, false), "9:42 PM") && ok;
-}
-
-(:test)
-function clockAddsTheOffsetAndDropsTheSeconds(logger as Logger) as Boolean {
-    // S2's X2: 20:00 + 6136 s is 21:42:16.
-    var empty = FormatCases.at(20, 0) + 6136;
-    var ok = FormatCases.same(logger, "21:42:16", Format.clock(empty, 0, true), "21:42");
-    ok = FormatCases.same(logger, "21:42:16 12 h", Format.clock(empty, 0, false), "9:42 PM") && ok;
-    // 02:00 UTC at -5 h is 21:00 the day before.
-    var early = FormatCases.at(2, 0);
-    ok = FormatCases.same(logger, "02:00 at -5 h", Format.clock(early, -5 * 3600, true), "21:00") && ok;
-    ok = FormatCases.same(logger, "02:00 at -5 h 12 h", Format.clock(early, -5 * 3600, false), "9:00 PM") && ok;
-    // 20:00 UTC at +5 h 30 min is 01:30 the day after.
-    var late = FormatCases.at(20, 0);
-    ok = FormatCases.same(logger, "20:00 at +5 h 30 min", Format.clock(late, 19800, true), "01:30") && ok;
-    return FormatCases.same(logger, "20:00 at +5 h 30 min 12 h", Format.clock(late, 19800, false), "1:30 AM") && ok;
-}
-
-// D27: 2147483647 is 03:14:07 UTC.
-(:test)
-function clockDoesNotOverflowAtTheLargestNumber(logger as Logger) as Boolean {
-    return FormatCases.same(logger, "2147483647 at +1 h", Format.clock(2147483647, 3600, true), "04:14");
-}
-
-(:test)
 function wattsEndInW(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "197", Format.watts(197), "197 W");
     ok = FormatCases.same(logger, "0", Format.watts(0), "0 W") && ok;
@@ -247,4 +202,80 @@ function ellipsizeGivesDotsAloneWhenNothingElseFits(logger as Logger) as Boolean
     ok = FormatCases.same(logger, "30 px", Format.ellipsize(name, 30, FormatCases.measure()), "...") && ok;
     ok = FormatCases.same(logger, "29 px", Format.ellipsize(name, 29, FormatCases.measure()), "...") && ok;
     return FormatCases.same(logger, "0 px", Format.ellipsize(name, 0, FormatCases.measure()), "...") && ok;
+}
+
+// S6: one decimal, joined by " · ", then " °C"; the inputs are in tenths of a degree (D34).
+(:test)
+function temperaturesShowOneDecimalJoinedByDots(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "one", Format.temperatures([357] as Array<Number>), "35.7 °C");
+    ok = FormatCases.same(logger, "three", Format.temperatures([357, 334, 337] as Array<Number>),
+        "35.7 · 33.4 · 33.7 °C") && ok;
+    return FormatCases.same(logger, "zero", Format.temperatures([0, 250] as Array<Number>), "0.0 · 25.0 °C") && ok;
+}
+
+// S6: below zero, -5.2; the sign stays when the whole degrees are 0.
+(:test)
+function temperaturesKeepTheSignBelowZero(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "-5.2", Format.temperatures([-52] as Array<Number>), "-5.2 °C");
+    ok = FormatCases.same(logger, "-0.5", Format.temperatures([-5] as Array<Number>), "-0.5 °C") && ok;
+    return FormatCases.same(logger, "mixed", Format.temperatures([357, -52, -5] as Array<Number>),
+        "35.7 · -5.2 · -0.5 °C") && ok;
+}
+
+// S6: one decimal; the inputs are in 10 mAh (D2).
+(:test)
+function capacityShowsAmpHoursWithOneDecimal(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "100.4 / 140.0", Format.capacity(10040, 14000), "100.4 / 140.0 Ah");
+    return FormatCases.same(logger, "0.0 / 140.0", Format.capacity(0, 14000), "0.0 / 140.0 Ah") && ok;
+}
+
+// The hundredths round to the nearest tenth, half up, as rate rounds (D27).
+(:test)
+function capacityRoundsToTheNearestTenth(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "100.44", Format.capacity(10044, 14000), "100.4 / 140.0 Ah");
+    ok = FormatCases.same(logger, "100.45", Format.capacity(10045, 14000), "100.5 / 140.0 Ah") && ok;
+    return FormatCases.same(logger, "139.96", Format.capacity(13996, 13996), "140.0 / 140.0 Ah") && ok;
+}
+
+(:test)
+function balancingReadsOffWithNoBitSet(logger as Logger) as Boolean {
+    return FormatCases.same(logger, "none", Format.balancing(0, 16), "Off");
+}
+
+// S6's example: bit 0 is cell 1 (D34), so cells 3 and 5 are bits 2 and 4.
+(:test)
+function balancingNamesTheCellsOfTheSetBits(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "cells 3 and 5", Format.balancing(0x14, 16), "Cells 3, 5");
+    ok = FormatCases.same(logger, "cell 1", Format.balancing(0x01, 16), "Cells 1") && ok;
+    return FormatCases.same(logger, "cell 32", Format.balancing(1 << 31, 32), "Cells 32") && ok;
+}
+
+// S6: only bits below the cell count count; D34 numbers cells 1 to 32.
+(:test)
+function balancingIgnoresBitsFromTheCellCountOn(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "bit 16 of 16", Format.balancing(1 << 16, 16), "Off");
+    ok = FormatCases.same(logger, "bits 15 and 16 of 16", Format.balancing((1 << 15) | (1 << 16), 16), "Cells 16")
+        && ok;
+    ok = FormatCases.same(logger, "cells 3 and 5 and bit 20 of 16", Format.balancing(0x14 | (1 << 20), 16),
+        "Cells 3, 5") && ok;
+    return FormatCases.same(logger, "cell 1 of 40", Format.balancing(0x01, 40), "Cells 1") && ok;
+}
+
+(:test)
+function onOffReadsOnOrOff(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "on", Format.onOff(true), "On");
+    return FormatCases.same(logger, "off", Format.onOff(false), "Off") && ok;
+}
+
+(:test)
+function signalEndsInDbm(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "-58", Format.signal(-58), "-58 dBm");
+    return FormatCases.same(logger, "-100", Format.signal(-100), "-100 dBm") && ok;
+}
+
+(:test)
+function percentEndsInAPercentSign(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "0", Format.percent(0), "0%");
+    ok = FormatCases.same(logger, "8", Format.percent(8), "8%") && ok;
+    return FormatCases.same(logger, "100", Format.percent(100), "100%") && ok;
 }

@@ -42,21 +42,21 @@ module PaletteCases {
     }
 }
 
-// R10: the boundary is 41.
+// R10: 31 is the first green.
 (:test)
-function paletteZoneIsGreenAbove40Percent(logger as Logger) as Boolean {
-    return PaletteCases.zoneRow(logger, [41, 100] as Array<Number>, [0x34C759, 0x2C6A45, 0x4A4A50] as Array<Number>);
+function paletteZoneIsGreenAbove30Percent(logger as Logger) as Boolean {
+    return PaletteCases.zoneRow(logger, [31, 100] as Array<Number>, [0x34C759, 0x2C6A45, 0x4A4A50] as Array<Number>);
 }
 
-// R10: 15 and 40 are both orange.
+// R10: 10 and 30 are both orange.
 (:test)
-function paletteZoneIsOrangeFrom15To40Percent(logger as Logger) as Boolean {
-    return PaletteCases.zoneRow(logger, [15, 40] as Array<Number>, [0xFF9F0A, 0x8A5A1C, 0x4A4A50] as Array<Number>);
+function paletteZoneIsOrangeFrom10To30Percent(logger as Logger) as Boolean {
+    return PaletteCases.zoneRow(logger, [10, 30] as Array<Number>, [0xFF9F0A, 0x8A5A1C, 0x4A4A50] as Array<Number>);
 }
 
 (:test)
-function paletteZoneIsRedBelow15Percent(logger as Logger) as Boolean {
-    return PaletteCases.zoneRow(logger, [0, 14] as Array<Number>, [0xFF453A, 0x8C302B, 0x4A4A50] as Array<Number>);
+function paletteZoneIsRedBelow10Percent(logger as Logger) as Boolean {
+    return PaletteCases.zoneRow(logger, [0, 9] as Array<Number>, [0xFF453A, 0x8C302B, 0x4A4A50] as Array<Number>);
 }
 
 // R11: Charging and Full share a row.
@@ -67,10 +67,12 @@ function paletteStateIsBlueForChargingAndFull(logger as Logger) as Boolean {
     return PaletteCases.stateRow(logger, "Full", STATE_FULL, row) && ok;
 }
 
+// R11 and R34: Empty mirrors Full, in the discharging row.
 (:test)
-function paletteStateIsVioletForDischarging(logger as Logger) as Boolean {
-    return PaletteCases.stateRow(logger, "Discharging", STATE_DISCHARGING,
-        [0xBF9BFF, 0x7D6CA3, 0x6E6E74] as Array<Number>);
+function paletteStateIsVioletForDischargingAndEmpty(logger as Logger) as Boolean {
+    var row = [0xBF9BFF, 0x7D6CA3, 0x6E6E74] as Array<Number>;
+    var ok = PaletteCases.stateRow(logger, "Discharging", STATE_DISCHARGING, row);
+    return PaletteCases.stateRow(logger, "Empty", STATE_EMPTY, row) && ok;
 }
 
 (:test)
@@ -79,7 +81,7 @@ function paletteStateIsBlueGrayForDisconnected(logger as Logger) as Boolean {
         [0x9AA7B4, 0x66707A, 0x6E6E74] as Array<Number>);
 }
 
-// The SoC, the watts, and line 2.
+// The SoC, the watts, line 2, and the Details values.
 (:test)
 function paletteNumberIsWhiteMutedOrGray(logger as Logger) as Boolean {
     var expected = PaletteCases.byTier([0xFFFFFF, 0xA4A4AA, 0x6E6E74] as Array<Number>);
@@ -97,5 +99,10 @@ function paletteConstantsMatchS1(logger as Logger) as Boolean {
     ok = PaletteCases.same(logger, "ACTION", Palette.ACTION, 0xD8D8DC) && ok;
     ok = PaletteCases.same(logger, "ALERT", Palette.ALERT, 0xFF453A) && ok;
     ok = PaletteCases.same(logger, "TRACK", Palette.TRACK, 0x242428) && ok;
-    return PaletteCases.same(logger, "LIVE_DOT", Palette.LIVE_DOT, 0x34C759) && ok;
+    ok = PaletteCases.same(logger, "LIVE_DOT", Palette.LIVE_DOT, 0x34C759) && ok;
+    ok = PaletteCases.same(logger, "DOT_LIVE", Palette.DOT_LIVE, 0x34C759) && ok;
+    ok = PaletteCases.same(logger, "DOT_TRYING", Palette.DOT_TRYING, 0xFF9F0A) && ok;
+    ok = PaletteCases.same(logger, "DOT_LOST", Palette.DOT_LOST, 0xFF453A) && ok;
+    ok = PaletteCases.same(logger, "ROW", Palette.ROW, 0x1C1C20) && ok;
+    return PaletteCases.same(logger, "ROW_CURRENT", Palette.ROW_CURRENT, 0x34C759) && ok;
 }

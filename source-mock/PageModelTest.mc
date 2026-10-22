@@ -109,7 +109,7 @@ module ModelCases {
         return {
             "name" => null, "pages" => 1, "page" => 0, "center" => null,
             "top" => "Live", "liveDot" => true, "soc" => "37", "socColor" => WHITE,
-            "ringFill" => 37, "ringColor" => ORANGE,
+            "ringFill" => 37, "ringColor" => GREEN,
             "word" => "Discharging", "wordColor" => VIOLET, "join" => " · ", "rest" => "197 W", "restColor" => WHITE,
             "triangle" => TRIANGLE_DOWN, "alone" => false,
             "line2" => "6 h 7 min left", "line2Color" => WHITE,
@@ -122,7 +122,7 @@ module ModelCases {
         return {
             "name" => null, "pages" => 1, "center" => null,
             "top" => "Updated just now", "liveDot" => false, "soc" => "37", "socColor" => WHITE,
-            "ringFill" => 37, "ringColor" => ORANGE,
+            "ringFill" => 37, "ringColor" => GREEN,
             "word" => "Discharging", "wordColor" => VIOLET, "join" => " · ", "rest" => "197 W", "restColor" => WHITE,
             "triangle" => TRIANGLE_DOWN, "alone" => false,
             "line2" => "6 h 7 min left", "line2Color" => WHITE,
@@ -220,7 +220,7 @@ function s3P7ShowsALiveDischargeInTheRedZone(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, model, {
         "name" => null, "pages" => 1, "center" => null,
         "top" => "Live", "liveDot" => true, "soc" => "12", "socColor" => ModelCases.WHITE,
-        "ringFill" => 12, "ringColor" => ModelCases.RED,
+        "ringFill" => 12, "ringColor" => ModelCases.ORANGE,
         "word" => "Discharging", "wordColor" => ModelCases.VIOLET, "join" => " · ", "rest" => "225 W",
         "restColor" => ModelCases.WHITE, "triangle" => TRIANGLE_DOWN, "alone" => false,
         "line2" => "1 h 42 min left", "line2Color" => ModelCases.WHITE,
@@ -234,7 +234,7 @@ function s3P8ShowsAFreshEstimateWhenNotFound(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, model, {
         "name" => null, "pages" => 1, "center" => null,
         "top" => "Updated 20 min ago", "liveDot" => false, "soc" => "35", "socColor" => ModelCases.WHITE,
-        "ringFill" => 35, "ringColor" => ModelCases.ORANGE,
+        "ringFill" => 35, "ringColor" => ModelCases.GREEN,
         "word" => "Discharging", "wordColor" => ModelCases.VIOLET, "join" => " · ", "rest" => "197 W",
         "restColor" => ModelCases.WHITE, "triangle" => TRIANGLE_DOWN, "alone" => false,
         "line2" => "5 h 47 min left", "line2Color" => ModelCases.WHITE,

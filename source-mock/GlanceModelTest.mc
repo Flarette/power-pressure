@@ -20,7 +20,7 @@ function s4G1ShowsAFreshDischarge(logger as Logger) as Boolean {
     var model = GlanceCases.glance(CycleCases.cycleAfter(1), CycleCases.at(0, 9, 22));
     return GlanceCases.checkGlance(logger, model, {
         "title" => ModelCases.NAME, "empty" => null,
-        "barFill" => 35, "barColor" => ModelCases.ORANGE, "soc" => "35%", "socColor" => ModelCases.WHITE,
+        "barFill" => 35, "barColor" => ModelCases.GREEN, "soc" => "35%", "socColor" => ModelCases.WHITE,
         "rate" => "-6.0%/h", "triangle" => TRIANGLE_DOWN, "triangleColor" => ModelCases.VIOLET,
         "line" => "5 h 47 min left", "lineColor" => ModelCases.WHITE, "age" => "Updated 20 min ago"
     } as Dictionary<String, Object or Null>);

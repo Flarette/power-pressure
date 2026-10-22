@@ -28,21 +28,6 @@ module Format {
         return seconds / 86400 + " d ago";
     }
 
-    // "21:42" or "9:42 PM", the seconds dropped. tzOffset is System.getClockTime().timeZoneOffset. Each is reduced
-    // to a day before they're added, as their sum can overflow (D27).
-    function clock(utc as Number, tzOffset as Number, is24h as Boolean) as String {
-        var second = (utc % 86400 + tzOffset % 86400) % 86400;
-        if (second < 0) {
-            second += 86400;
-        }
-        var hour = second / 3600;
-        var minute = (second % 3600 / 60).format("%02d");
-        if (is24h) {
-            return hour.format("%02d") + ":" + minute;
-        }
-        return (hour % 12 == 0 ? 12 : hour % 12) + ":" + minute + (hour < 12 ? " AM" : " PM");
-    }
-
     function watts(watts as Number) as String {
         return watts + " W";
     }
@@ -72,6 +57,44 @@ module Format {
             }
         }
         return "...";
+    }
+
+    // Tenths of a degree (D34), one decimal each, in sensor order.
+    function temperatures(tenths as Array<Number>) as String {
+        var text = "";
+        for (var i = 0; i < tenths.size(); i++) {
+            text += (i == 0 ? "" : " · ") + tenth(tenths[i]);
+        }
+        return text + " °C";
+    }
+
+    // From 10 mAh, each to the nearest 0.1 Ah.
+    function capacity(remaining as Number, nominal as Number) as String {
+        return tenth(nearest(remaining, 10)) + " / " + tenth(nearest(nominal, 10)) + " Ah";
+    }
+
+    // D34: bit 0 is cell 1, cells 1 to 32. S6: a bit from the cell count on doesn't count.
+    function balancing(bits as Number, cells as Number) as String {
+        var text = "";
+        for (var i = 0; i < cells && i < 32; i++) {
+            if ((bits & (1 << i)) != 0) {
+                text += (text.length() == 0 ? "Cells " : ", ") + (i + 1);
+            }
+        }
+        return text.length() == 0 ? "Off" : text;
+    }
+
+    function onOff(on as Boolean) as String {
+        return on ? "On" : "Off";
+    }
+
+    function signal(rssi as Number) as String {
+        return rssi + " dBm";
+    }
+
+    // The SoC as given: the 99 that reads 100 (R25) is the caller's.
+    function percent(soc as Number) as String {
+        return soc + "%";
     }
 
     // The helpers below are public only because Monkey C modules can't hold private functions.
@@ -105,5 +128,11 @@ module Format {
     // A value of 0 or more in hundredths, with two decimals.
     function hundredths(value as Number) as String {
         return value / 100 + "." + (value % 100).format("%02d");
+    }
+
+    // A value in tenths, with one decimal. The sign is taken apart, as -5 / 10 is 0 and -5 % 10 is -5.
+    function tenth(value as Number) as String {
+        var magnitude = value.abs();
+        return (value < 0 ? "-" : "") + magnitude / 10 + "." + magnitude % 10;
     }
 }
