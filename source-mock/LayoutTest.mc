@@ -100,6 +100,17 @@ function layoutTextWidthStaysInsideTheRing(logger as Logger) as Boolean {
     return LayoutCases.equal(logger, "beside the ring", Layout.insideRing(430, 200, 220), 0) && ok;
 }
 
+// The Details columns' centers are 67 px either side of the screen's; with the 16 px gap, a value in one is at most
+// 2 × (67 − 8) = 118 px wide. Near the ring's bottom the ring is narrower: at x 294 down to y 395, √(197² − 168²) is
+// 102.9, less 67 is 35. A value on the center line has only the ring: √(197² − 71²) is 183.8.
+(:test)
+function layoutDetailsValuesStayInTheirColumnAndInsideTheRing(logger as Logger) as Boolean {
+    var ok = LayoutCases.equal(logger, "a right column", Layout.detailWidth(294, 284, 314), 118);
+    ok = LayoutCases.equal(logger, "a left column", Layout.detailWidth(160, 284, 314), 118) && ok;
+    ok = LayoutCases.equal(logger, "near the ring's bottom", Layout.detailWidth(294, 360, 395), 70) && ok;
+    return LayoutCases.equal(logger, "the center line", Layout.detailWidth(227, 156, 186), 366) && ok;
+}
+
 // Rows of 330 × 80 from x 62 and y 120, 90 px apart, with 10 px gaps.
 (:test)
 function layoutListRowsAreHitWithinTheirRectangles(logger as Logger) as Boolean {

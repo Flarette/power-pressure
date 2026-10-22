@@ -65,6 +65,8 @@ module Layout {
     const DETAILS_LABEL_SIZE = 19;
     const DETAILS_VALUE_SIZE = 26;
     const VALUE_DROP = 30;
+    // The least space between two values side by side.
+    const COLUMN_GAP = 16;
 
     const LIST_TITLE_BASELINE = 92;
     const LIST_TITLE_SIZE = 24;
@@ -176,6 +178,17 @@ module Layout {
         }
         var half = Math.sqrt(inner * inner - dy * dy).toNumber() - (x - CENTER).abs();
         return half > 0 ? 2 * half : 0;
+    }
+
+    // The widest Details value centered on x, from y top to y bottom: inside the ring, and a value beside another
+    // within its half of the screen, less half the gap between them.
+    function detailWidth(x as Number, top as Number, bottom as Number) as Number {
+        var width = insideRing(x, top, bottom);
+        if (x == CENTER) {
+            return width;
+        }
+        var column = 2 * ((x - CENTER).abs() - COLUMN_GAP / 2);
+        return column < width ? column : width;
     }
 
     // The top of shown list row slot.
@@ -404,7 +417,7 @@ class BatteryView extends WatchUi.View {
                 Palette.LABEL, null);
             var box = painter.extent(baseline + Layout.VALUE_DROP, Layout.DETAILS_VALUE_SIZE);
             painter.center(dc, x, baseline + Layout.VALUE_DROP, value, Layout.DETAILS_VALUE_SIZE, WEIGHT_MEDIUM,
-                model.valueColor, Layout.insideRing(x, box[0], box[1]));
+                model.valueColor, Layout.detailWidth(x, box[0], box[1]));
         }
     }
 

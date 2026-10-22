@@ -28,15 +28,13 @@ class BatteryDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // A swipe up moves from the main page to Details, and a swipe down back.
+    // R14: a swipe up or down on either page switches to the other one.
     function onNextPage() as Boolean {
-        view.show(1);
-        return true;
+        return switchPage();
     }
 
     function onPreviousPage() as Boolean {
-        view.show(0);
-        return true;
+        return switchPage();
     }
 
     // BACK on Details returns to the main page; on the main page, false lets it close the app.
@@ -45,6 +43,11 @@ class BatteryDelegate extends WatchUi.BehaviorDelegate {
             return false;
         }
         view.show(0);
+        return true;
+    }
+
+    private function switchPage() as Boolean {
+        view.show(view.details() ? 0 : 1);
         return true;
     }
 }

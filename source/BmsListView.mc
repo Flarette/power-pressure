@@ -8,9 +8,11 @@ class BmsListView extends WatchUi.View {
 
     private var session as BmsSession;
     private var painter as Painter = new Painter();
-    // The first row shown, which swipes move, and the rows the last draw had.
+    // The first row to show, which swipes move. A tap refers to the first row and the row count the last draw showed
+    // until the next draw shows the scroll (D43).
     private var first as Number = 0;
-    private var count as Number = 0;
+    private var drawnFirst as Number = 0;
+    private var drawnCount as Number = 0;
 
     function initialize(session as BmsSession) {
         View.initialize();
@@ -23,11 +25,12 @@ class BmsListView extends WatchUi.View {
         dc.setAntiAlias(true);
         var model = Pages.list(session.listEntries(), session.listWaited());
         var rows = model.rows;
-        count = rows.size();
-        first = Layout.scrolled(first, 0, count);
+        first = Layout.scrolled(first, 0, rows.size());
+        drawnFirst = first;
+        drawnCount = rows.size();
         painter.center(dc, Layout.CENTER, Layout.LIST_TITLE_BASELINE, "Choose a BMS", Layout.LIST_TITLE_SIZE,
             WEIGHT_SEMIBOLD, Palette.LABEL, null);
-        for (var slot = 0; slot < Layout.ROWS_SHOWN && first + slot < count; slot++) {
+        for (var slot = 0; slot < Layout.ROWS_SHOWN && first + slot < drawnCount; slot++) {
             drawRow(dc, Layout.rowTop(slot), rows[first + slot]);
         }
         var empty = model.empty;
@@ -47,21 +50,21 @@ class BmsListView extends WatchUi.View {
     // The row at x, y as the last draw showed it, an index into the last listEntries, or null.
     function rowAt(x as Number, y as Number) as Number or Null {
         var slot = Layout.slotAt(x, y);
-        return slot != null && first + slot < count ? first + slot : null;
+        return slot != null && drawnFirst + slot < drawnCount ? drawnFirst + slot : null;
     }
 
     function scroll(delta as Number) as Void {
-        var next = Layout.scrolled(first, delta, count);
+        var next = Layout.scrolled(first, delta, drawnCount);
         if (next != first) {
             first = next;
             WatchUi.requestUpdate();
         }
     }
 
-    // START: the rows start again from the top.
+    // START: the rows start again from the top. The session has dropped the drawn rows, so none can be tapped.
     function rescan() as Void {
         first = 0;
-        count = 0;
+        drawnCount = 0;
         WatchUi.requestUpdate();
     }
 
