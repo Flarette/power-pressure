@@ -156,6 +156,9 @@ review.
 | D39 | A page with no data (R38) still shows the connection. TRYING adds nothing, as P1 shows. LOST and STUCK add the red dot, on the main and Details pages alike, and STUCK adds R32's two bottom lines on the main page, which is the only page with bottom lines. With no top line, the view draws the dot alone, centered on x 227 at the top line's height. |
 | D40 | Any R16 alert, a protection bit or a switched-off output, outranks STUCK's bottom lines while a reading shows. An output off with no protection bit keeps its foot, with no action line. |
 | D41 | With no temperature sensors, `DetailsModel.temperatures` is null and the view leaves that line out. |
+| D42 | Poll pacing, as the Link has no write callback: the first `REQUEST_BASIC` goes from `onReady`; each later one from `tick`, 5 s after the previous send and only once its reply has arrived; a request with no reply 3 s after its send is resent from `tick`; nothing is sent while disconnected. |
+| D43 | A list row's name is the advertisement's latest name, else the saved name through `keyOf`, else `BMS <n>` by D29's rule, counting saved names and earlier nameless rows in the order found (D18). `choose` saves the name the row showed. |
+| D44 | `tick` returns true when a callback or call changed what the pages show, when the status or `listWaited` changes, and when the UTC minute turns over, so ages and estimates are at most 59 s late. |
 
 ## Environment
 
@@ -239,8 +242,10 @@ Before every commit, in order:
 - Tests use the simulator's real `Application.Storage`. A test saves every
   key it touches, clears it, and restores it in a `finally` block, like
   token-pressure's `Sandbox` class in `source-mock/UsageServiceTest.mc`.
-- The SDK docs don't say whether GATT requests can overlap, so the code
-  starts each request from the previous one's callback.
+- The SDK docs don't say whether GATT requests can overlap. The first
+  request waits for the CCCD write's callback, and later ones go from the
+  1 s tick, at least a second apart, against writes measured at about
+  50 ms (D42).
 
 ## Building blocks
 
@@ -1063,6 +1068,8 @@ with nothing chosen.
 
 ### WP17: Page, Details, list, and glance models
 
+**Done** at `e9e2a89`, with fix `35d654f`.
+
 **Scope:** `source/Status.mc`, `source/PageModel.mc`,
 `source/GlanceModel.mc`, `source/Palette.mc`'s `ACTION` and `LIVE_DOT`,
 and their tests.
@@ -1095,7 +1102,7 @@ R33, R35, R36, D7, D8, and D31.
   recently used chosen BMS heard so far connects (R36). Unchosen results
   are ignored outside the list. The scan stops only after `onConnected`.
 - Once connected: enable notifications, then poll `REQUEST_BASIC` every
-  5 s, one request at a time, each from the previous write's callback,
+  5 s, one request at a time, paced as D42 says,
   feeding chunks through a `FrameBuffer`. A reply missing for 3 s is
   resent, until a reply comes or the link reports a disconnect. The mean
   current averages every reading's current.
@@ -1129,6 +1136,9 @@ with the scan on; `listWaited` at 10 s; a protection bit passing through
 `reading()`.
 
 ### WP9: Mock link and scenarios
+
+**Done** in the lane `lane/wp9` and cherry-picked onto `v1` as `d4c7ed7`;
+a test fixup follows.
 
 **Scope:** `source-mock/MockLink.mc` `(:mock)`, `resources-mock/`
 scenarios and `jsonData.xml`, the mock app's link factory, and the
@@ -1180,7 +1190,9 @@ BMS.
 **After:** the glance draws a `GlanceModel` from `Stored.glanceSource()`
 with S5's layout, inset 17.5% on the right like token-pressure's glance.
 
-**Acceptance:** screenshots of each S4 state, from scenarios 23 to 30; the
+**Acceptance:** screenshots of each S4 state, from scenarios 23 to 30; a
+scenario seeds Storage only when the app calls `makeLink` (WP9), so each
+glance shot runs the app once first. The
 glance's peak memory from the simulator's **View Memory**, measured and
 reported, below 60 kB.
 
@@ -1728,3 +1740,31 @@ rewrote the plan to match, in place:
   outranks STUCK's lines.
 - **Q3, no temperature sensors.** Ruled D41: `temperatures` is null and the
   view leaves the line out. A bare ` °C` would look broken.
+
+### 22 October 2026, WP17 and WP9 reviews, WP8 questions
+
+- **WP17** landed at `e9e2a89`. Codex found that a frozen reading's time
+  left kept counting down to `now`, which the 10 to 20 s offsets in P7 and
+  P8's tests hid. Fixed in a side lane by evaluating the estimate at the
+  snapshot's time while a reading shows, then cherry-picked as `35d654f`.
+- **WP9** landed from its lane as `d4c7ed7`. Its unasked range check on
+  `SCENARIO` in the Makefile is accepted: it fails closed before Storage
+  is deleted. Its replay tests don't check the scan confirmations, the
+  order of `onRegistered` after a held scan and connect, or what `release`
+  cancels, and one comment says registration can't arrive after `release`;
+  both go back to WP9 as a fixup. The timed replay is first exercised by
+  WP10's screenshots. A glance scenario seeds Storage only when the app
+  runs, so WP11's shots run the app first.
+- **WP8 Q1, poll pacing.** The entry said each request goes from the
+  previous write's callback, but `LinkListener` has none. Ruled D42, the
+  agent's answer A, in scope; the entry and the GATT quirk now say so.
+- **WP8 Q2, a nameless, unsaved list row.** Ruled D43, answer A: the row
+  shows `BMS <n>` by D29's rule, and `choose` saves what the row showed.
+- **WP8 Q3, redraws.** Ruled D44, answer B: `tick` returns true on a change
+  and at each UTC minute turnover.
+- **WP8's own choices, accepted:** `key()` is the BMS the session is for,
+  from the moment a connect starts; `setCurrent` runs on a session's
+  first reading only (D37); STUCK holds until a reply; the scan-state
+  deadline waits for the latest requested state, from when the request
+  reaches the watch; one connect per search; `choose(row)` indexes the
+  order the last `listEntries()` returned; the live `Clock` is WP10's.
