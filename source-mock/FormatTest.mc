@@ -246,6 +246,7 @@ function balancingReadsOffWithNoBitSet(logger as Logger) as Boolean {
 (:test)
 function balancingNamesTheCellsOfTheSetBits(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "cells 3 and 5", Format.balancing(0x14, 16), "Cells 3, 5");
+    ok = FormatCases.same(logger, "bits 3 and 5", Format.balancing(0x28, 16), "Cells 4, 6") && ok;
     ok = FormatCases.same(logger, "cell 1", Format.balancing(0x01, 16), "Cells 1") && ok;
     return FormatCases.same(logger, "cell 32", Format.balancing(1 << 31, 32), "Cells 32") && ok;
 }

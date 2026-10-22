@@ -1017,7 +1017,7 @@ state 4 and rejecting 5. The tests that asserted `RUN_OUT_EMPTY`,
 ### WP15: Zones, Details formats, and dot colors
 
 **Done** at `fda36d9`, with an orchestrator test for balancing bits 3 and
-5 to follow.
+5 (see the WP15 erratum).
 
 **Scope:** `source/Format.mc`, `source/Palette.mc`, and their tests, and
 the zone colors that `source-mock/PageModelTest.mc` and
@@ -1036,6 +1036,9 @@ bit, bits 3 and 5, and a bit above the cell count; `onOff`; `signal` at -58
 and -100; `percent` at 0, 8, and 100.
 
 ### WP16: Chosen BMSes
+
+**Done** in the lane `lane/wp16` and cherry-picked onto `v1` as `1ed6f3c`,
+with fix `22c02af` (D37).
 
 **Scope:** `source/Stored.mc`, `source/BmsStore.mc`, and
 `source-mock/BmsStoreTest.mc`.
