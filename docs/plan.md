@@ -298,6 +298,8 @@ typedef LinkListener as interface {  // WP13
 };
 
 // WP3, source/BleLink.mc (:live): implements Link and extends BleDelegate; see D21.
+// From WP13: onRegistered(true) comes after a held scan and connect have started;
+// onScanState reports every scan-state change, whether or not a scan is wanted.
 class BleLink {
     function initialize();  // registers the FF00 profile
 }
@@ -930,6 +932,8 @@ the glance fallback; a corrupt `bmses` or `cycle-<key>` loading as empty;
 `BMS <n>` naming. Tests use string handles.
 
 ### WP13: Link contract, Details decode, and probe retirement
+
+**Done** at `939a5bb`, with no fixes.
 
 **Scope:** `source/Jbd.mc`, `source/Link.mc`, `source/BleLink.mc`,
 `source/App.mc`'s probe `getInitialView`, `source-mock/JbdTest.mc`,
@@ -1599,3 +1603,13 @@ rewrote the plan to match, in place:
   `onCharacteristicChanged`, keeping the `connected` check. Probe question 8
   answered that the device is the same object every time, which replaces
   the WP3 review's "WP8 sets the strict policy".
+
+### 22 October 2026, WP13 landed
+
+- **WP13 landed at `939a5bb`** with no fixes: the orchestrator's review and
+  the Codex review found nothing to change. `make test` passes 137 tests.
+- **Registration order.** `BleLink` starts a held scan and a held connect
+  before it calls `onRegistered(true)`, and reports every scan-state change
+  through `onScanState`, wanted or not. WP8 builds on this order, so the
+  BleLink building block now states it. WP8 keeps registration and scan
+  confirmation apart for R32.
