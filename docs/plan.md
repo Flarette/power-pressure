@@ -1059,9 +1059,9 @@ from D16, and the time left from the cycle with `live` appended (R4), in
 LIVE, TRYING, LOST, and STUCK alike; the dot says which.
 
 **Tests, red first:** one test per row of S3 (P1 to P16, E1 to E4, L1 to L3)
-and S4 (G1 to G8), asserting every field the row names, and a page from
-X6 at 20:00 with `Discharging` gray and alone (D36). The old rows' tests
-go.
+and S4 (G1 to G8), asserting every field the row names; a page from X6 at
+20:00 with `Discharging` gray and alone (D36); and a page and a glance from
+X2 at exactly 12 h with `Empty` gray and alone. The old rows' tests go.
 
 ### WP8: Session
 
