@@ -119,7 +119,7 @@ review.
 | D2 | Readings and snapshots hold the BMS's integer units: voltage in 10 mV, current in 10 mA (positive while charging), capacity in 10 mAh, time in UTC seconds. Conversion to V, A, W, and % happens only for display. |
 | D3 | Pure functions take the time as a parameter. The session reads time from an injected `Clock`. One app `Timer` at 1 s calls `session.tick()` and requests redraws. |
 | D4 | The BLE link is an interface typedef with three implementations: `BleLink` `(:live)`, `MockLink` `(:mock)`, and `FakeLink` `(:test)`. |
-| D5 | Screen text is English, in code. Only the app name lives in `strings.xml`. |
+| D5 | Screen text is English, in code. Only the app name and the complication's two labels, which the system shows and the resource compiler requires as string resources, live in `strings.xml`. |
 | D6 | Storage keys: `bmses` holds `[key, name]` pairs, most recently used first; `scan-<key>` holds one BMS's handle, to recognize it in scans and never to connect to; `cycle-<key>` holds its snapshots; `last` holds the current BMS's key. Every load validates its value; a snapshot with an unknown state or a non-number field is dropped. |
 | D7 | Every 60 s while live, the session saves `Cycle.append(cycle at session start, session snapshot)` as the cycle, so a crash loses at most a minute and the glance always sees the session. |
 | D8 | Timings: poll every 5 s, one request at a time; a request with no reply in 3 s is resent, and resends continue until a reply comes or the connection drops; the dot turns orange after 2 missed replies in a row and red 10 s after trying began (the search's start, or the first missed reply); the auto-switch waits 2 s for the current BMS; the list reads `No BMS found` after 10 s; Bluetooth counts as stuck 5 s after a profile registration or a scan-state change that isn't confirmed; the background service runs every 15 min. |
@@ -1879,3 +1879,18 @@ rewrote the plan to match, in place:
   three-digit rate; and the glance tests check the layout values the
   glance draws with and what it draws after `onShow`, not literals and a
   separately built model.
+
+### 22 October 2026, WP18 question
+
+- **Q1, the complication's labels.** monkeyc rejects literal `longLabel`
+  and `shortLabel` attributes and requires `@Strings` references. Ruled:
+  `ComplicationLong` (`Battery SoC`) and `ComplicationShort` (`BATT`) go
+  in `resources/strings/strings.xml` beside `AppName`, and D5 now names
+  them. The system shows them in the complication picker and Face It;
+  the app never draws them.
+- **Format reaches the background.** `Complication.value` uses
+  `Format.percent`, so `Format.mc` takes `(:background)` with Cycle and
+  Stored, under the entry's "code the service reaches".
+- **A background service can publish** (WP18's scratch run): a simulated
+  temporal event published `35%` for G1, seen in the simulator's
+  Complications view, so the glance fallback isn't needed.
