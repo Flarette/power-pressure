@@ -2,11 +2,11 @@ import Toybox.Application;
 import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 
-// The saved BMSes for the app: Stored's reads, the handles, and every write (D6, D18, D29). App only, so the glance
-// never reaches a handle (D17).
+// The chosen BMSes for the app: Stored's reads, the handles, and every write (D6, D18, D29). App only, so the
+// glance never reaches a handle (D17).
 class BmsStore {
 
-    // D1
+    // R39
     static const MAX_BMSES = 8;
     // D6; only this file names it (D29).
     static const SCAN = "scan-";
@@ -27,32 +27,37 @@ class BmsStore {
         return null;
     }
 
-    // The BMS's key, or null when it's new and 8 are saved. A BMS that's already saved keeps its key and takes any
-    // reported name; a new one with a null key gets a counter key, and one with no name is named BMS <n> (D18, D29).
-    function add(key as String or Null, name as String or Null, handle as Handle) as String or Null {
+    // The key of the saved BMS whose handle equals handle, or null (R12).
+    function keyOf(handle as Handle) as String or Null {
         var saved = list();
-        // Before the limit, so a saved BMS found again with 8 saved keeps its key (D29).
-        var at = key != null ? Stored.indexOf(saved, key) : indexOfHandle(saved, handle);
+        var at = indexOfHandle(saved, handle);
+        return at < 0 ? null : saved[at].key;
+    }
+
+    // A BMS whose handle equals a saved one keeps its key and place and takes any reported name. A new one goes
+    // last, as it hasn't been used, under a counter key and, with no name, as BMS <n>; at a ninth, the least
+    // recently used goes first (R39, D18, D29). Only setCurrent reorders.
+    function choose(name as String or Null, handle as Handle) as String {
+        var saved = list();
+        var at = indexOfHandle(saved, handle);
         if (at >= 0) {
             var bms = saved[at];
             if (name != null && !name.equals(bms.name)) {
                 bms.name = name;
                 write(saved);
             }
-            if (!handle.equals(self.handle(bms.key))) {
-                Storage.setValue(SCAN + bms.key, handle);
-            }
             return bms.key;
         }
-        if (saved.size() >= MAX_BMSES) {
-            return null;
+        // A while, not an if: a bmses that this class didn't write may hold more than 8.
+        while (saved.size() >= MAX_BMSES) {
+            var dropped = saved[saved.size() - 1];
+            saved = saved.slice(0, saved.size() - 1);
+            Storage.deleteValue(SCAN + dropped.key);
+            Storage.deleteValue(Stored.CYCLE + dropped.key);
         }
-        var bms = new SavedBms(key != null ? key : counterKey(saved), name != null ? name : counterName(saved));
-        if (key == null) {
-            // A counter key names no battery: a cycle under it is an earlier BMS's that a corrupt bmses lost, and
-            // isn't this one's. An address keeps its cycle, as it names the same battery.
-            Storage.deleteValue(Stored.CYCLE + bms.key);
-        }
+        var bms = new SavedBms(counterKey(saved), name != null ? name : counterName(saved));
+        // A counter key names no battery: a cycle under it is an earlier BMS's that a corrupt bmses lost.
+        Storage.deleteValue(Stored.CYCLE + bms.key);
         Storage.setValue(SCAN + bms.key, handle);
         saved.add(bms);
         write(saved);
@@ -69,23 +74,6 @@ class BmsStore {
         }
     }
 
-    // R15: the BMS's entry, handle, and cycle, and last when it names this BMS (D29).
-    function forget(key as String) as Void {
-        var saved = list();
-        var kept = [] as Array<SavedBms>;
-        for (var i = 0; i < saved.size(); i++) {
-            if (!saved[i].key.equals(key)) {
-                kept.add(saved[i]);
-            }
-        }
-        write(kept);
-        Storage.deleteValue(SCAN + key);
-        Storage.deleteValue(Stored.CYCLE + key);
-        if (key.equals(Storage.getValue(Stored.LAST))) {
-            Storage.deleteValue(Stored.LAST);
-        }
-    }
-
     function cycle(key as String) as Array<Snapshot> {
         return Stored.cycle(key);
     }
@@ -98,17 +86,27 @@ class BmsStore {
         Storage.setValue(Stored.CYCLE + key, arrays);
     }
 
-    function lastKey() as String or Null {
-        return Stored.lastKey();
+    function currentKey() as String or Null {
+        return Stored.currentKey();
     }
 
-    function setLast(key as String) as Void {
+    // Writes last and moves the BMS to the front, as the most recently used (D6, D29); an unknown key changes
+    // nothing.
+    function setCurrent(key as String) as Void {
+        var saved = list();
+        var at = Stored.indexOf(saved, key);
+        if (at < 0) {
+            return;
+        }
+        var ordered = [saved[at]] as Array<SavedBms>;
+        ordered.addAll(saved.slice(0, at));
+        ordered.addAll(saved.slice(at + 1, null));
+        write(ordered);
         Storage.setValue(Stored.LAST, key);
     }
 
-    // The one place a BMS with a null key matches a saved one: the index of the BMS whose saved handle equals
-    // handle, or -1. Whether ScanResult.equals matches one battery across scans is probe question 9, which may
-    // change this rule.
+    // The index of the BMS whose saved handle equals handle, or -1. ScanResult.equals matched one battery across
+    // scans and restarts in probe v2 (R12).
     private function indexOfHandle(saved as Array<SavedBms>, handle as Handle) as Number {
         for (var i = 0; i < saved.size(); i++) {
             if (handle.equals(self.handle(saved[i].key))) {
@@ -118,7 +116,7 @@ class BmsStore {
         return -1;
     }
 
-    // D29: the smallest whole number no saved key uses; an address has colons, so they never collide.
+    // D29: the smallest whole number no saved key uses.
     private function counterKey(saved as Array<SavedBms>) as String {
         var n = 1;
         while (Stored.indexOf(saved, n.toString()) >= 0) {
@@ -145,7 +143,7 @@ class BmsStore {
         return false;
     }
 
-    // bmses as D6's [key, name] pairs.
+    // bmses as D6's [key, name] pairs, most recently used first.
     private function write(saved as Array<SavedBms>) as Void {
         var pairs = [] as Array<Storage.ValueType>;
         for (var i = 0; i < saved.size(); i++) {

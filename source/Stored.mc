@@ -23,8 +23,8 @@ module Stored {
     const LAST = "last";
     const CYCLE = "cycle-";
 
-    // In the order found (D1). Anything but an array loads as empty, and anything but a pair of two Strings is
-    // dropped (D29).
+    // Most recently used first (D6). Anything but an array loads as empty, and anything but a pair of two Strings
+    // is dropped (D29).
     function list() as Array<SavedBms> {
         var saved = [] as Array<SavedBms>;
         var value = Storage.getValue(BMSES);
@@ -57,21 +57,20 @@ module Stored {
     }
 
     // Null unless last names a saved BMS (D29).
-    function lastKey() as String or Null {
+    function currentKey() as String or Null {
         var saved = list();
         var at = indexOf(saved, Storage.getValue(LAST));
         return at < 0 ? null : saved[at].key;
     }
 
-    // The last viewed BMS's name and cycle, or the first saved one's (D1); null when none is saved.
+    // The current BMS's name and cycle; null when none is current, even with BMSes saved (R24).
     function glanceSource() as [String, Array<Snapshot>] or Null {
         var saved = list();
-        if (saved.size() == 0) {
+        var at = indexOf(saved, Storage.getValue(LAST));
+        if (at < 0) {
             return null;
         }
-        var at = indexOf(saved, Storage.getValue(LAST));
-        var bms = saved[at < 0 ? 0 : at];
-        return [bms.name, cycle(bms.key)] as [String, Array<Snapshot>];
+        return [saved[at].name, cycle(saved[at].key)] as [String, Array<Snapshot>];
     }
 
     // Public only because Monkey C modules can't hold private functions.

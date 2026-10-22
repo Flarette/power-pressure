@@ -2,24 +2,17 @@ import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Test;
 
-// The saved BMSes (D6, D18, D29), with string handles as in mock and test builds. Storage keys are written out
-// here, so a test fails when D6's format changes.
+// The chosen BMSes (D6, D18, D29, R39), with string handles as in mock and test builds. Storage keys are written
+// out here, so a test fails when D6's format changes.
 (:test)
 module StoreCases {
     // The owner's BMS (R12).
-    const OWNER = "A4:C1:37:AA:BB:CC";
     const NAME = "JBD-SP16S020-L8S";
 
-    // The nth of 9 more addresses, from 1.
-    function address(n as Number) as String {
-        return "A4:C1:37:00:00:0" + n;
-    }
-
-    // Every BMS key a test here can create: OWNER, the 9 addresses, and the counter keys "1" to "9".
+    // Every BMS key a test here can create: the counter keys "1" to "9".
     function keys() as Array<String> {
-        var keys = [OWNER] as Array<String>;
+        var keys = [] as Array<String>;
         for (var n = 1; n <= 9; n++) {
-            keys.add(address(n));
             keys.add(n.toString());
         }
         return keys;
@@ -35,13 +28,22 @@ module StoreCases {
         return text;
     }
 
-    // Saves address(1) to address(8), the most D1 allows, as "JBD-<n>" with handle "h<n>".
+    // Chooses 8 BMSes, the most R39 keeps, as "JBD-<n>" with handle "h<n>"; each takes counter key n.
     function fill(logger as Logger, store as BmsStore) as Boolean {
         var ok = true;
         for (var n = 1; n <= 8; n++) {
-            ok = CycleCases.equal(logger, store.add(address(n), "JBD-" + n, "h" + n), address(n)) && ok;
+            ok = CycleCases.equal(logger, store.choose("JBD-" + n, "h" + n), n.toString()) && ok;
         }
         return ok;
+    }
+
+    // "1=JBD-1; ...; 8=JBD-8", as fill leaves them.
+    function filled() as String {
+        var text = "";
+        for (var n = 1; n <= 8; n++) {
+            text += (n > 1 ? "; " : "") + n + "=JBD-" + n;
+        }
+        return text;
     }
 
     function glanceSource(logger as Logger, name as String, cycleSize as Number) as Boolean {
@@ -84,16 +86,16 @@ class Sandbox {
     }
 }
 
-// D6: bmses holds [key, name] pairs and scan-<key> the handle.
+// D6: bmses holds [key, name] pairs and scan-<key> the handle; a new BMS takes a counter key (D29).
 (:test)
-function storeAddsABmsUnderItsAddress(logger as Logger) as Boolean {
+function storeChoosesANewBmsUnderACounterKey(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        var ok = CycleCases.equal(logger, store.add(StoreCases.OWNER, StoreCases.NAME, "h1"), StoreCases.OWNER);
-        ok = CycleCases.equal(logger, StoreCases.listed(store), StoreCases.OWNER + "=" + StoreCases.NAME) && ok;
-        ok = CycleCases.equal(logger, store.handle(StoreCases.OWNER), "h1") && ok;
-        ok = CycleCases.equal(logger, Storage.getValue("scan-" + StoreCases.OWNER), "h1") && ok;
+        var ok = CycleCases.equal(logger, store.choose(StoreCases.NAME, "h1"), "1");
+        ok = CycleCases.equal(logger, StoreCases.listed(store), "1=" + StoreCases.NAME) && ok;
+        ok = CycleCases.equal(logger, store.handle("1"), "h1") && ok;
+        ok = CycleCases.equal(logger, Storage.getValue("scan-1"), "h1") && ok;
         var bmses = Storage.getValue("bmses");
         if (!(bmses instanceof Array) || bmses.size() != 1 || !(bmses[0] instanceof Array)) {
             logger.error("bmses is <" + bmses + ">, expected one pair");
@@ -101,23 +103,23 @@ function storeAddsABmsUnderItsAddress(logger as Logger) as Boolean {
         }
         var pair = bmses[0] as Array<Storage.ValueType>;
         ok = CycleCases.equal(logger, pair.size(), 2) && ok;
-        ok = CycleCases.equal(logger, pair[0], StoreCases.OWNER) && ok;
+        ok = CycleCases.equal(logger, pair[0], "1") && ok;
         return CycleCases.equal(logger, pair[1], StoreCases.NAME) && ok;
     } finally {
         box.restore();
     }
 }
 
-// D29: a reported name replaces the saved one, and a handle that isn't equals replaces scan-<key>.
+// D29: a handle that equals a saved one keeps its key and takes the reported name.
 (:test)
-function storeUpdatesARepeatAddWithAName(logger as Logger) as Boolean {
+function storeKeepsOneKeyForAHandleChosenTwice(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        store.add(StoreCases.OWNER, null, "h1");
-        var ok = CycleCases.equal(logger, store.add(StoreCases.OWNER, StoreCases.NAME, "h2"), StoreCases.OWNER);
-        ok = CycleCases.equal(logger, StoreCases.listed(store), StoreCases.OWNER + "=" + StoreCases.NAME) && ok;
-        return CycleCases.equal(logger, store.handle(StoreCases.OWNER), "h2") && ok;
+        var ok = CycleCases.equal(logger, store.choose(null, "h1"), "1");
+        ok = CycleCases.equal(logger, store.choose(StoreCases.NAME, "h" + 1), "1") && ok;
+        ok = CycleCases.equal(logger, StoreCases.listed(store), "1=" + StoreCases.NAME) && ok;
+        return CycleCases.equal(logger, Storage.getValue("scan-2"), null) && ok;
     } finally {
         box.restore();
     }
@@ -125,68 +127,135 @@ function storeUpdatesARepeatAddWithAName(logger as Logger) as Boolean {
 
 // D29: no reported name keeps the saved one.
 (:test)
-function storeKeepsTheNameOfARepeatAddWithNone(logger as Logger) as Boolean {
+function storeKeepsTheNameOfARepeatChoiceWithNone(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        store.add(StoreCases.OWNER, StoreCases.NAME, "h1");
-        var ok = CycleCases.equal(logger, store.add(StoreCases.OWNER, null, "h1"), StoreCases.OWNER);
-        return CycleCases.equal(logger, StoreCases.listed(store), StoreCases.OWNER + "=" + StoreCases.NAME) && ok;
+        store.choose(StoreCases.NAME, "h1");
+        var ok = CycleCases.equal(logger, store.choose(null, "h1"), "1");
+        return CycleCases.equal(logger, StoreCases.listed(store), "1=" + StoreCases.NAME) && ok;
     } finally {
         box.restore();
     }
 }
 
-// A null key matches a saved handle, whatever that BMS's key; another handle is a new BMS with a counter key (D29).
+// Only setCurrent reorders: a new BMS goes last, as it hasn't been used, and a match keeps its place.
 (:test)
-function storeMatchesANullKeyByItsHandle(logger as Logger) as Boolean {
+function storeAppendsANewBmsAndKeepsAMatchInPlace(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        var ok = CycleCases.equal(logger, store.add(StoreCases.OWNER, StoreCases.NAME, "h0"), StoreCases.OWNER);
-        ok = CycleCases.equal(logger, store.add(null, "JBD-A", "h1"), "1") && ok;
-        ok = CycleCases.equal(logger, store.add(null, "JBD-A", "h1"), "1") && ok;
-        ok = CycleCases.equal(logger, store.add(null, null, "h0"), StoreCases.OWNER) && ok;
-        ok = CycleCases.equal(logger, store.add(null, "JBD-B", "h2"), "2") && ok;
-        ok = CycleCases.equal(logger, store.handle("2"), "h2") && ok;
-        return CycleCases.equal(logger, StoreCases.listed(store),
-            StoreCases.OWNER + "=" + StoreCases.NAME + "; 1=JBD-A; 2=JBD-B") && ok;
+        var ok = CycleCases.equal(logger, store.choose(StoreCases.NAME, "h0"), "1");
+        ok = CycleCases.equal(logger, store.choose("JBD-A", "h1"), "2") && ok;
+        ok = CycleCases.equal(logger, store.choose(null, "h0"), "1") && ok;
+        ok = CycleCases.equal(logger, store.choose("JBD-B", "h2"), "3") && ok;
+        ok = CycleCases.equal(logger, store.handle("3"), "h2") && ok;
+        return CycleCases.equal(logger, StoreCases.listed(store), "1=" + StoreCases.NAME + "; 2=JBD-A; 3=JBD-B")
+            && ok;
     } finally {
         box.restore();
     }
 }
 
-// D1: at most 8, in the order found; a refused add writes nothing.
+// R39: a ninth choice drops the least recently used, and the new BMS takes the key that frees, with its own handle
+// and no cycle.
 (:test)
-function storeRefusesANinthBms(logger as Logger) as Boolean {
+function storeDropsTheLeastRecentlyUsedAtANinthChoice(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
         var ok = StoreCases.fill(logger, store);
-        var full = "";
-        for (var n = 1; n <= 8; n++) {
-            full += (n > 1 ? "; " : "") + StoreCases.address(n) + "=JBD-" + n;
+        store.saveCycle("4", CycleCases.cycleAfter(2));
+        var used = [1, 2, 3, 5, 6, 7, 8] as Array<Number>;
+        for (var i = 0; i < used.size(); i++) {
+            store.setCurrent(used[i].toString());
         }
-        ok = CycleCases.equal(logger, store.add(StoreCases.address(9), "JBD-9", "h9"), null) && ok;
-        ok = CycleCases.equal(logger, store.add(null, "JBD-X", "hX"), null) && ok;
-        ok = CycleCases.equal(logger, Storage.getValue("scan-" + StoreCases.address(9)), null) && ok;
-        ok = CycleCases.equal(logger, Storage.getValue("scan-1"), null) && ok;
-        return CycleCases.equal(logger, StoreCases.listed(store), full) && ok;
+        ok = CycleCases.equal(logger, store.choose("JBD-9", "h9"), "4") && ok;
+        ok = CycleCases.equal(logger, StoreCases.listed(store),
+            "8=JBD-8; 7=JBD-7; 6=JBD-6; 5=JBD-5; 3=JBD-3; 2=JBD-2; 1=JBD-1; 4=JBD-9") && ok;
+        ok = CycleCases.equal(logger, store.keyOf("h4"), null) && ok;
+        ok = CycleCases.equal(logger, store.handle("4"), "h9") && ok;
+        ok = CycleCases.equal(logger, store.cycle("4").size(), 0) && ok;
+        return CycleCases.equal(logger, store.currentKey(), "8") && ok;
     } finally {
         box.restore();
     }
 }
 
-// D29: with 8 saved, a BMS found again still gets its key.
+// R39 and D29: the dropped BMS's scan- and cycle- keys go with it, even when the new BMS takes another key.
+(:test)
+function storeDeletesTheKeysOfTheBmsItDrops(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        var pairs = [] as Array<Storage.ValueType>;
+        for (var n = 2; n <= 9; n++) {
+            pairs.add([n.toString(), "JBD-" + n] as Array<Storage.ValueType>);
+            Storage.setValue("scan-" + n, "h" + n);
+        }
+        Storage.setValue("bmses", pairs);
+        store.saveCycle("9", CycleCases.cycleAfter(2));
+        var ok = CycleCases.equal(logger, store.choose("JBD-X", "hX"), "1");
+        ok = CycleCases.equal(logger, Storage.getValue("scan-9"), null) && ok;
+        ok = CycleCases.equal(logger, Storage.getValue("cycle-9"), null) && ok;
+        ok = CycleCases.equal(logger, store.handle("1"), "hX") && ok;
+        return CycleCases.equal(logger, StoreCases.listed(store),
+            "2=JBD-2; 3=JBD-3; 4=JBD-4; 5=JBD-5; 6=JBD-6; 7=JBD-7; 8=JBD-8; 1=JBD-X") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// D29: with 8 saved, a BMS chosen again keeps its key, and nothing is dropped.
 (:test)
 function storeMatchesASavedBmsBeforeTheLimit(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
         var ok = StoreCases.fill(logger, store);
-        ok = CycleCases.equal(logger, store.add(StoreCases.address(3), "JBD-3", "h3"), StoreCases.address(3)) && ok;
-        ok = CycleCases.equal(logger, store.add(null, null, "h5"), StoreCases.address(5)) && ok;
-        return CycleCases.equal(logger, store.list().size(), 8) && ok;
+        ok = CycleCases.equal(logger, store.choose("JBD-3", "h3"), "3") && ok;
+        ok = CycleCases.equal(logger, store.choose(null, "h8"), "8") && ok;
+        return CycleCases.equal(logger, StoreCases.listed(store), StoreCases.filled()) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// D29: setCurrent writes last and moves the BMS to the front; an unknown key changes nothing.
+(:test)
+function storeSetCurrentMovesTheBmsToTheFront(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        store.choose("JBD-1", "h1");
+        store.choose("JBD-2", "h2");
+        store.choose("JBD-3", "h3");
+        store.setCurrent("2");
+        var ok = CycleCases.equal(logger, StoreCases.listed(store), "2=JBD-2; 1=JBD-1; 3=JBD-3");
+        ok = CycleCases.equal(logger, Storage.getValue("last"), "2") && ok;
+        store.setCurrent("3");
+        ok = CycleCases.equal(logger, StoreCases.listed(store), "3=JBD-3; 2=JBD-2; 1=JBD-1") && ok;
+        ok = CycleCases.equal(logger, store.currentKey(), "3") && ok;
+        store.setCurrent("9");
+        ok = CycleCases.equal(logger, StoreCases.listed(store), "3=JBD-3; 2=JBD-2; 1=JBD-1") && ok;
+        return CycleCases.equal(logger, Storage.getValue("last"), "3") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R12: a handle that equals a saved one, not the same object, finds its key.
+(:test)
+function storeKeyOfFindsAnEqualHandle(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        var ok = CycleCases.equal(logger, store.keyOf("h1"), null);
+        store.choose(StoreCases.NAME, "h1");
+        store.choose("JBD-A", "h2");
+        ok = CycleCases.equal(logger, store.keyOf("h" + 2), "2") && ok;
+        ok = CycleCases.equal(logger, store.keyOf("h" + 1), "1") && ok;
+        return CycleCases.equal(logger, store.keyOf("h3"), null) && ok;
     } finally {
         box.restore();
     }
@@ -197,68 +266,12 @@ function storeRenamesABmsInPlace(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        store.add(StoreCases.address(1), "JBD-1", "h1");
-        store.add(StoreCases.address(2), "JBD-2", "h2");
-        store.add(StoreCases.address(3), "JBD-3", "h3");
-        store.rename(StoreCases.address(2), "Van");
-        store.rename(StoreCases.OWNER, "Not saved");
-        return CycleCases.equal(logger, StoreCases.listed(store), StoreCases.address(1) + "=JBD-1; "
-            + StoreCases.address(2) + "=Van; " + StoreCases.address(3) + "=JBD-3");
-    } finally {
-        box.restore();
-    }
-}
-
-// R15: forgetting a BMS deletes its entry, its handle, its cycle, and last when last names it.
-(:test)
-function storeForgetsABmsAndTheLastThatNamesIt(logger as Logger) as Boolean {
-    var box = new Sandbox();
-    try {
-        var store = new BmsStore();
-        store.add(StoreCases.address(1), "JBD-1", "h1");
-        store.add(StoreCases.OWNER, StoreCases.NAME, "h0");
-        store.saveCycle(StoreCases.OWNER, [CycleCases.a()] as Array<Snapshot>);
-        store.setLast(StoreCases.OWNER);
-        store.forget(StoreCases.OWNER);
-        var ok = CycleCases.equal(logger, StoreCases.listed(store), StoreCases.address(1) + "=JBD-1");
-        ok = CycleCases.equal(logger, Storage.getValue("scan-" + StoreCases.OWNER), null) && ok;
-        ok = CycleCases.equal(logger, Storage.getValue("cycle-" + StoreCases.OWNER), null) && ok;
-        return CycleCases.equal(logger, Storage.getValue("last"), null) && ok;
-    } finally {
-        box.restore();
-    }
-}
-
-(:test)
-function storeForgetKeepsALastThatNamesAnother(logger as Logger) as Boolean {
-    var box = new Sandbox();
-    try {
-        var store = new BmsStore();
-        store.add(StoreCases.address(1), "JBD-1", "h1");
-        store.add(StoreCases.OWNER, StoreCases.NAME, "h0");
-        store.saveCycle(StoreCases.address(1), [CycleCases.a()] as Array<Snapshot>);
-        store.setLast(StoreCases.address(1));
-        store.forget(StoreCases.OWNER);
-        var ok = CycleCases.equal(logger, store.lastKey(), StoreCases.address(1));
-        ok = CycleCases.equal(logger, store.handle(StoreCases.address(1)), "h1") && ok;
-        return CycleCases.equal(logger, store.cycle(StoreCases.address(1)).size(), 1) && ok;
-    } finally {
-        box.restore();
-    }
-}
-
-// D29: the smallest whole number no saved key uses.
-(:test)
-function storeReusesACounterKeyAfterAForget(logger as Logger) as Boolean {
-    var box = new Sandbox();
-    try {
-        var store = new BmsStore();
-        store.add(null, "JBD-A", "h1");
-        store.add(null, "JBD-B", "h2");
-        store.forget("1");
-        var ok = CycleCases.equal(logger, store.add(null, "JBD-C", "h3"), "1");
-        ok = CycleCases.equal(logger, store.handle("1"), "h3") && ok;
-        return CycleCases.equal(logger, StoreCases.listed(store), "2=JBD-B; 1=JBD-C") && ok;
+        store.choose("JBD-1", "h1");
+        store.choose("JBD-2", "h2");
+        store.choose("JBD-3", "h3");
+        store.rename("2", "Van");
+        store.rename("9", "Not saved");
+        return CycleCases.equal(logger, StoreCases.listed(store), "1=JBD-1; 2=Van; 3=JBD-3");
     } finally {
         box.restore();
     }
@@ -270,28 +283,11 @@ function storeClearsAnOrphanedCycleWhenACounterKeyIsReused(logger as Logger) as 
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        var ok = CycleCases.equal(logger, store.add(null, "Old battery", "old-handle"), "1");
+        var ok = CycleCases.equal(logger, store.choose("Old battery", "old-handle"), "1");
         store.saveCycle("1", CycleCases.cycleAfter(2));
         Storage.setValue("bmses", "corrupt");
-        ok = CycleCases.equal(logger, store.add(null, "New battery", "new-handle"), "1") && ok;
+        ok = CycleCases.equal(logger, store.choose("New battery", "new-handle"), "1") && ok;
         return CycleCases.equal(logger, store.cycle("1").size(), 0) && ok;
-    } finally {
-        box.restore();
-    }
-}
-
-// An address names one battery, so a new entry under it keeps the cycle a corrupt bmses left.
-(:test)
-function storeKeepsTheCycleOfANewEntryUnderAnAddress(logger as Logger) as Boolean {
-    var box = new Sandbox();
-    try {
-        var store = new BmsStore();
-        var ok = CycleCases.equal(logger, store.add(StoreCases.OWNER, "Old battery", "old-handle"), StoreCases.OWNER);
-        store.saveCycle(StoreCases.OWNER, CycleCases.cycleAfter(2));
-        Storage.setValue("bmses", "corrupt");
-        ok = CycleCases.equal(logger, store.add(StoreCases.OWNER, "New battery", "new-handle"), StoreCases.OWNER)
-            && ok;
-        return CycleCases.equal(logger, store.cycle(StoreCases.OWNER).size(), 2) && ok;
     } finally {
         box.restore();
     }
@@ -303,37 +299,55 @@ function storeNamesAnUnnamedBmsByTheSmallestFreeNumber(logger as Logger) as Bool
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        var ok = CycleCases.equal(logger, store.add(StoreCases.OWNER, null, "h0"), StoreCases.OWNER);
-        ok = CycleCases.equal(logger, store.add(null, "JBD-A", "h1"), "1") && ok;
-        ok = CycleCases.equal(logger, store.add(null, null, "h2"), "2") && ok;
-        ok = CycleCases.equal(logger, StoreCases.listed(store),
-            StoreCases.OWNER + "=BMS 1; 1=JBD-A; 2=BMS 2") && ok;
-        store.forget(StoreCases.OWNER);
-        ok = CycleCases.equal(logger, store.add(null, null, "h3"), "3") && ok;
-        ok = CycleCases.equal(logger, store.add(null, "JBD-C", "h2"), "2") && ok;
-        return CycleCases.equal(logger, StoreCases.listed(store), "1=JBD-A; 2=JBD-C; 3=BMS 1") && ok;
+        var ok = CycleCases.equal(logger, store.choose(null, "h0"), "1");
+        ok = CycleCases.equal(logger, store.choose("JBD-A", "h1"), "2") && ok;
+        ok = CycleCases.equal(logger, store.choose(null, "h2"), "3") && ok;
+        ok = CycleCases.equal(logger, StoreCases.listed(store), "1=BMS 1; 2=JBD-A; 3=BMS 2") && ok;
+        ok = CycleCases.equal(logger, store.choose(StoreCases.NAME, "h0"), "1") && ok;
+        ok = CycleCases.equal(logger, store.choose(null, "h3"), "4") && ok;
+        return CycleCases.equal(logger, StoreCases.listed(store),
+            "1=" + StoreCases.NAME + "; 2=JBD-A; 3=BMS 2; 4=BMS 1") && ok;
     } finally {
         box.restore();
     }
 }
 
-// The glance shows the BMS last viewed, or the first saved (D1, R24); last names a saved BMS or nothing (D29).
+// D29: last names a saved BMS or nothing.
 (:test)
-function storedGlanceSourceFallsBackToTheFirstSaved(logger as Logger) as Boolean {
+function storedCurrentKeyIsNullForAKeyNotSaved(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var store = new BmsStore();
+        var ok = CycleCases.equal(logger, Stored.currentKey(), null);
+        store.choose("JBD-1", "h1");
+        store.choose("JBD-2", "h2");
+        Storage.setValue("last", "9");
+        ok = CycleCases.equal(logger, Stored.currentKey(), null) && ok;
+        ok = CycleCases.equal(logger, store.currentKey(), null) && ok;
+        Storage.setValue("last", 2);
+        ok = CycleCases.equal(logger, Stored.currentKey(), null) && ok;
+        Storage.setValue("last", "2");
+        return CycleCases.equal(logger, Stored.currentKey(), "2") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R24: the glance shows the current BMS only, and nothing while none is current.
+(:test)
+function storedGlanceSourceShowsTheCurrentBmsOnly(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var ok = CycleCases.equal(logger, Stored.glanceSource(), null);
         var store = new BmsStore();
-        store.add(StoreCases.address(1), "JBD-1", "h1");
-        store.add(StoreCases.OWNER, StoreCases.NAME, "h0");
-        store.saveCycle(StoreCases.OWNER, CycleCases.cycleAfter(2));
-        ok = StoreCases.glanceSource(logger, "JBD-1", 0) && ok;
-        store.setLast(StoreCases.OWNER);
-        ok = CycleCases.equal(logger, Stored.lastKey(), StoreCases.OWNER) && ok;
+        store.choose("JBD-1", "h1");
+        store.choose(StoreCases.NAME, "h2");
+        store.saveCycle("2", CycleCases.cycleAfter(2));
+        ok = CycleCases.equal(logger, Stored.glanceSource(), null) && ok;
+        store.setCurrent("2");
         ok = StoreCases.glanceSource(logger, StoreCases.NAME, 2) && ok;
-        store.setLast(StoreCases.address(9));
-        ok = CycleCases.equal(logger, Stored.lastKey(), null) && ok;
-        return StoreCases.glanceSource(logger, "JBD-1", 0) && ok;
+        Storage.setValue("last", "9");
+        return CycleCases.equal(logger, Stored.glanceSource(), null) && ok;
     } finally {
         box.restore();
     }
@@ -349,16 +363,15 @@ function storedLoadsACorruptBmsesAsEmpty(logger as Logger) as Boolean {
         var ok = CycleCases.equal(logger, StoreCases.listed(store), "");
         ok = CycleCases.equal(logger, Stored.glanceSource(), null) && ok;
         Storage.setValue("bmses", [
-            [StoreCases.OWNER, StoreCases.NAME] as Array<Storage.ValueType>,
-            [1, "JBD-1"] as Array<Storage.ValueType>,
-            [StoreCases.address(1)] as Array<Storage.ValueType>,
-            StoreCases.address(2),
-            [StoreCases.address(3), "JBD-3", "extra"] as Array<Storage.ValueType>,
-            [StoreCases.address(4), null] as Array<Storage.ValueType>,
-            [StoreCases.address(5), "JBD-5"] as Array<Storage.ValueType>
+            ["1", StoreCases.NAME] as Array<Storage.ValueType>,
+            [2, "JBD-2"] as Array<Storage.ValueType>,
+            ["3"] as Array<Storage.ValueType>,
+            "4",
+            ["5", "JBD-5", "extra"] as Array<Storage.ValueType>,
+            ["6", null] as Array<Storage.ValueType>,
+            ["7", "JBD-7"] as Array<Storage.ValueType>
         ] as Array<Storage.ValueType>);
-        return CycleCases.equal(logger, StoreCases.listed(store),
-            StoreCases.OWNER + "=" + StoreCases.NAME + "; " + StoreCases.address(5) + "=JBD-5") && ok;
+        return CycleCases.equal(logger, StoreCases.listed(store), "1=" + StoreCases.NAME + "; 7=JBD-7") && ok;
     } finally {
         box.restore();
     }
@@ -370,9 +383,9 @@ function storedDropsCorruptSnapshots(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        var key = "cycle-" + StoreCases.OWNER;
+        var key = "cycle-1";
         Storage.setValue(key, 42);
-        var ok = CycleCases.equal(logger, store.cycle(StoreCases.OWNER).size(), 0);
+        var ok = CycleCases.equal(logger, store.cycle("1").size(), 0);
         var a = CycleCases.a();
         var b = CycleCases.b();
         Storage.setValue(key, [
@@ -382,7 +395,7 @@ function storedDropsCorruptSnapshots(logger as Logger) as Boolean {
             [a.time, 4000, CycleCases.NOMINAL, 32, -500, 2600, 9] as Array<Storage.ValueType>,
             b.toArray()
         ] as Array<Storage.ValueType>);
-        var cycle = Stored.cycle(StoreCases.OWNER);
+        var cycle = Stored.cycle("1");
         ok = CycleCases.equal(logger, cycle.size(), 2) && ok;
         if (cycle.size() != 2) {
             return false;
@@ -400,8 +413,8 @@ function storeSavesACycleItReadsBack(logger as Logger) as Boolean {
     var box = new Sandbox();
     try {
         var store = new BmsStore();
-        store.saveCycle(StoreCases.OWNER, CycleCases.cycleAfter(2));
-        var raw = Storage.getValue("cycle-" + StoreCases.OWNER);
+        store.saveCycle("1", CycleCases.cycleAfter(2));
+        var raw = Storage.getValue("cycle-1");
         if (!(raw instanceof Array) || raw.size() != 2) {
             logger.error("cycle-<key> is <" + raw + ">, expected two snapshots");
             return false;
@@ -409,7 +422,7 @@ function storeSavesACycleItReadsBack(logger as Logger) as Boolean {
         // S2's B: 13:00, 3612, 12500, 29%, -2.10 A, 25.95 V, Discharging.
         var b = [CycleCases.at(0, 13, 0), 3612, 12500, 29, -210, 2595, 0] as Array<Number>;
         var ok = CycleCases.equal(logger, "" + raw[1], b.toString());
-        var cycle = store.cycle(StoreCases.OWNER);
+        var cycle = store.cycle("1");
         ok = CycleCases.equal(logger, cycle.size(), 2) && ok;
         if (cycle.size() != 2) {
             return false;
