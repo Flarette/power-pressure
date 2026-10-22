@@ -11,7 +11,11 @@ import Toybox.Test;
 class SessionClock {
     // Any value: the session only measures time between its own readings of the clock.
     static const START_MS = 5000000;
+    // 1 s before System.getTimer() passes the largest Number and wraps to the smallest.
+    static const ROLLOVER_MS = 0x7FFFFFFF - 999;
 
+    // System.getTimer() at elapsed 0.
+    var origin as Number = START_MS;
     var ms as Number = START_MS;
 
     function initialize() {
@@ -22,7 +26,7 @@ class SessionClock {
     }
 
     function nowUtc() as Number {
-        return utcAt(ms - START_MS);
+        return utcAt(ms - origin);
     }
 
     // Mon 19 October 2026 09:00:00 UTC, plus whole seconds.
@@ -58,7 +62,7 @@ class SessionRun {
 
     // Sets the clock without a tick, for a callback at that time.
     function to(elapsed as Number) as Void {
-        clock.ms = SessionClock.START_MS + elapsed;
+        clock.ms = clock.origin + elapsed;
     }
 
     function found(name as String or Null, rssi as Number, handle as String) as Void {
@@ -72,6 +76,16 @@ class SessionRun {
         }
     }
 
+    // Ticks every second from from to to, inclusive, answering each request at once with REPLY.
+    function answerEvery(from as Number, to as Number) as Void {
+        for (var elapsed = from; elapsed <= to; elapsed += 1000) {
+            at(elapsed);
+            if (link.take().find("request") != null) {
+                reply(JbdFrames.REPLY);
+            }
+        }
+    }
+
     // At the clock's time: resumes, hears h1, connects, and enables notifications, which sends the first request.
     // The calls so far are taken.
     function connect() as Void {
@@ -80,6 +94,27 @@ class SessionRun {
         link.events().onConnected();
         link.events().onReady();
         link.take();
+    }
+}
+
+// A result from a new scan: it equals the saved handle, as a fresh ScanResult equals the saved one (R12), but it's
+// another object, which prints as its own token.
+(:test)
+class FreshHandle {
+    private var token as String;
+    private var saved as String;
+
+    function initialize(token as String, saved as String) {
+        self.token = token;
+        self.saved = saved;
+    }
+
+    function equals(other as Object or Null) as Boolean {
+        return saved.equals(other);
+    }
+
+    function toString() as String {
+        return token;
     }
 }
 
@@ -149,8 +184,9 @@ function sessionConnectsToTheCurrentBmsAndGoesLive(logger as Logger) as Boolean 
         var ok = CycleCases.equal(logger, run.link.take(), "scan on");
         ok = CycleCases.equal(logger, run.session.key(), "2") && ok;
         ok = SessionCases.status(logger, run, STATUS_TRYING) && ok;
-        run.found("JBD-2", -60, "h2");
-        ok = CycleCases.equal(logger, run.link.take(), "connect h2") && ok;
+        // R13: the link pairs the advertised result, never the saved handle.
+        run.link.events().onFound("JBD-2", -60, new FreshHandle("fresh-2", "h2") as Object as Handle);
+        ok = CycleCases.equal(logger, run.link.take(), "connect fresh-2") && ok;
         run.link.events().onConnected();
         ok = CycleCases.equal(logger, run.link.take(), "scan off, notify") && ok;
         ok = SessionCases.status(logger, run, STATUS_TRYING) && ok;
@@ -636,6 +672,308 @@ function sessionTickRedrawsOnChangesAndEachMinute(logger as Logger) as Boolean {
         run.reply(JbdFrames.REPLY);
         ok = CycleCases.equal(logger, run.at(62000), true) && ok;
         return CycleCases.equal(logger, run.at(63000), false) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R32: each scan-state request waits on its own; a confirmation of an earlier state ends only the oldest wait, and
+// one of the latest state ends them all. A watch that answers each request within 5 s never turns STUCK.
+(:test)
+function sessionWaitsOnEachScanStateRequest(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.link.confirms = false;
+        run.session.resume();
+        run.to(3900);
+        run.found("JBD-1", -60, "h1");
+        run.to(4000);
+        run.link.events().onConnected();
+        run.to(4500);
+        run.link.events().onScanState(true, true);
+        run.at(5000);
+        var ok = SessionCases.status(logger, run, STATUS_TRYING);
+        run.to(5500);
+        run.link.events().onScanState(false, true);
+        run.at(5500);
+        ok = SessionCases.status(logger, run, STATUS_TRYING) && ok;
+        run.at(9999);
+        return SessionCases.status(logger, run, STATUS_TRYING) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R32: once the earlier state is confirmed, the deadline moves to the next request's time.
+(:test)
+function sessionMovesTheScanDeadlineToTheNextRequest(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.link.confirms = false;
+        run.session.resume();
+        run.to(3900);
+        run.found("JBD-1", -60, "h1");
+        run.to(4000);
+        run.link.events().onConnected();
+        run.to(4500);
+        run.link.events().onScanState(true, true);
+        run.at(8999);
+        var ok = SessionCases.status(logger, run, STATUS_TRYING);
+        run.at(9000);
+        return SessionCases.status(logger, run, STATUS_STUCK) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R32: a later request doesn't restart the clock of an earlier one that's never confirmed.
+(:test)
+function sessionTurnsStuck5sAfterASupersededRequest(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.link.confirms = false;
+        run.session.resume();
+        run.to(500);
+        run.found("JBD-1", -60, "h1");
+        run.to(1000);
+        run.link.events().onConnected();
+        run.at(4999);
+        var ok = SessionCases.status(logger, run, STATUS_TRYING);
+        run.at(5000);
+        return SessionCases.status(logger, run, STATUS_STUCK) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R32: leaving the screen and coming back flips the scan without postponing the first request's 5 s.
+(:test)
+function sessionKeepsTheScanDeadlineAcrossSuspendAndResume(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.link.confirms = false;
+        run.session.resume();
+        run.to(2000);
+        run.session.suspend();
+        run.to(3000);
+        run.session.resume();
+        var ok = CycleCases.equal(logger, run.link.take(), "scan on, release, scan on");
+        run.at(4999);
+        ok = SessionCases.status(logger, run, STATUS_TRYING) && ok;
+        run.at(5000);
+        return SessionCases.status(logger, run, STATUS_STUCK) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R32: a failed confirmation ends the wait it answers, so after a reply clears STUCK, that wait's deadline passes
+// without a second STUCK.
+(:test)
+function sessionEndsTheWaitAFailureAnswers(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.session.resume();
+        run.found("JBD-1", -60, "h1");
+        run.link.confirms = false;
+        run.to(500);
+        run.link.events().onConnected();
+        run.to(1000);
+        run.link.events().onScanState(false, false);
+        var ok = SessionCases.status(logger, run, STATUS_STUCK);
+        run.link.events().onReady();
+        run.to(1500);
+        run.reply(JbdFrames.REPLY);
+        ok = SessionCases.status(logger, run, STATUS_LIVE) && ok;
+        run.at(5500);
+        ok = SessionCases.status(logger, run, STATUS_LIVE) && ok;
+        run.at(6000);
+        return SessionCases.status(logger, run, STATUS_LIVE) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R33: START in the list asks again for a scan whose start failed.
+(:test)
+function sessionRequestsAFailedScanAgainOnRescan(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        var run = new SessionRun(true);
+        run.link.confirms = false;
+        run.session.openList();
+        var ok = CycleCases.equal(logger, run.link.take(), "scan on");
+        run.link.events().onScanState(true, false);
+        ok = SessionCases.status(logger, run, STATUS_STUCK) && ok;
+        run.session.rescan();
+        return CycleCases.equal(logger, run.link.take(), "scan on") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R33 and D37: the list marks the current BMS, the last one that was live, not one the session is connecting to.
+(:test)
+function sessionMarksTheCurrentBmsInTheList(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(2);
+        var run = new SessionRun(true);
+        run.session.resume();
+        run.to(500);
+        run.found("JBD-2", -50, "h2");
+        run.at(2000);
+        var ok = CycleCases.equal(logger, run.link.take(), "scan on, connect h2");
+        run.session.openList();
+        run.found("JBD-1", -60, "h1");
+        run.found("JBD-2", -50, "h2");
+        ok = CycleCases.equal(logger, SessionCases.entries(run.session), "JBD-2 -50; JBD-1 -60 current") && ok;
+        // The first launch with a current BMS saved opens straight on the list.
+        var fresh = new SessionRun(true);
+        fresh.session.openList();
+        fresh.found("JBD-2", -50, "h2");
+        fresh.found("JBD-1", -60, "h1");
+        return CycleCases.equal(logger, SessionCases.entries(fresh.session), "JBD-2 -50; JBD-1 -60 current") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// D18: a name a scan reports replaces a saved BMS's name, in its place, in a search and in the list; no name keeps it.
+(:test)
+function sessionRenamesASavedBmsAScanNames(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(2);
+        var run = new SessionRun(true);
+        run.session.resume();
+        run.found("JBD-TWO", -70, "h2");
+        var ok = CycleCases.equal(logger, StoreCases.listed(run.store), "1=JBD-1; 2=JBD-TWO");
+        run.found(null, -70, "h2");
+        ok = CycleCases.equal(logger, StoreCases.listed(run.store), "1=JBD-1; 2=JBD-TWO") && ok;
+        run.found("JBD-ONE", -60, "h1");
+        ok = CycleCases.equal(logger, run.link.take(), "scan on, connect h1") && ok;
+        ok = CycleCases.equal(logger, StoreCases.listed(run.store), "1=JBD-ONE; 2=JBD-TWO") && ok;
+        run.session.openList();
+        run.found("JBD-2", -50, "h2");
+        run.found(null, -51, "h2");
+        ok = CycleCases.equal(logger, StoreCases.listed(run.store), "1=JBD-ONE; 2=JBD-2") && ok;
+        return CycleCases.equal(logger, SessionCases.entries(run.session), "JBD-2 -51") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// D7: with a reply every 5 s, the cycle is saved at 60 s and 120 s from going live, each time with the session's one
+// snapshot as of the last reply.
+(:test)
+function sessionSavesEvery60sAcrossRegularReplies(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.connect();
+        run.reply(JbdFrames.REPLY);
+        run.answerEvery(1000, 59000);
+        var ok = SessionCases.saved(logger, run.store, "1", 0, null);
+        run.answerEvery(60000, 60000);
+        ok = SessionCases.saved(logger, run.store, "1", 1, SessionCases.replySnapshot(55000)) && ok;
+        run.answerEvery(61000, 119000);
+        ok = SessionCases.saved(logger, run.store, "1", 1, SessionCases.replySnapshot(55000)) && ok;
+        run.answerEvery(120000, 120000);
+        return SessionCases.saved(logger, run.store, "1", 1, SessionCases.replySnapshot(115000)) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// System.getTimer() wraps from the largest Number to the smallest 1 s in: the poll and the resend still count 5 s and
+// 3 s across it.
+(:test)
+function sessionPollsAndResendsAcrossTheTimerRollover(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.clock.origin = SessionClock.ROLLOVER_MS;
+        run.to(0);
+        run.connect();
+        run.reply(JbdFrames.REPLY);
+        run.at(4999);
+        var ok = CycleCases.equal(logger, run.link.take(), "");
+        run.at(5000);
+        ok = CycleCases.equal(logger, run.link.take(), "request") && ok;
+        var resent = new SessionRun(true);
+        resent.clock.origin = SessionClock.ROLLOVER_MS;
+        resent.to(0);
+        resent.connect();
+        resent.at(2999);
+        ok = CycleCases.equal(logger, resent.link.take(), "") && ok;
+        resent.at(3000);
+        return CycleCases.equal(logger, resent.link.take(), "request") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// The 2 s switch and the 10 s to LOST count across the timer's wrap.
+(:test)
+function sessionSwitchesAndTurnsLostAcrossTheTimerRollover(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(2);
+        var run = new SessionRun(true);
+        run.clock.origin = SessionClock.ROLLOVER_MS;
+        run.to(0);
+        run.session.resume();
+        run.to(500);
+        run.found("JBD-2", -50, "h2");
+        run.at(1999);
+        var ok = CycleCases.equal(logger, run.link.take(), "scan on");
+        run.at(2000);
+        ok = CycleCases.equal(logger, run.link.take(), "connect h2") && ok;
+        run.at(9999);
+        ok = SessionCases.status(logger, run, STATUS_TRYING) && ok;
+        run.at(10000);
+        return SessionCases.status(logger, run, STATUS_LOST) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R32's 5 s and the list's 10 s count across the timer's wrap.
+(:test)
+function sessionTurnsStuckAndWaitsAcrossTheTimerRollover(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.clock.origin = SessionClock.ROLLOVER_MS;
+        run.to(0);
+        run.link.confirms = false;
+        run.session.resume();
+        run.at(4999);
+        var ok = SessionCases.status(logger, run, STATUS_TRYING);
+        run.at(5000);
+        ok = SessionCases.status(logger, run, STATUS_STUCK) && ok;
+        var list = new SessionRun(true);
+        list.clock.origin = SessionClock.ROLLOVER_MS;
+        list.to(0);
+        list.session.openList();
+        list.at(9999);
+        ok = CycleCases.equal(logger, list.session.listWaited(), false) && ok;
+        list.at(10000);
+        return CycleCases.equal(logger, list.session.listWaited(), true) && ok;
     } finally {
         box.restore();
     }

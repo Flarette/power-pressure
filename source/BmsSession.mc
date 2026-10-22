@@ -67,9 +67,11 @@ class BmsSession {
     // R32: when the registration was requested, until it's confirmed.
     private var registerSince as Number or Null;
     private var registered as Boolean = false;
-    // The scan state last requested, and when that change reached the watch, until it's confirmed.
+    // The scan state last requested, and whether a confirmation reported a failure since.
     private var scanOn as Boolean = false;
-    private var scanSince as Number or Null = null;
+    private var scanFailed as Boolean = false;
+    // R32: when each unconfirmed scan-state request reached the watch, oldest first.
+    private var waits as Array<Number> = [] as Array<Number>;
     // Holds until a reply.
     private var stuck as Boolean = false;
 
@@ -194,10 +196,10 @@ class BmsSession {
             stuck = true;
             registerSince = null;
         }
-        since = scanSince;
-        if (since != null && now - since >= STUCK_MS) {
+        // Each wait turns STUCK once, so a reply that clears it isn't undone by the same wait.
+        while (waits.size() > 0 && now - waits[0] >= STUCK_MS) {
             stuck = true;
-            scanSince = null;
+            waits = waits.slice(1, null);
         }
         fallBack();
         poll(now);
@@ -256,6 +258,8 @@ class BmsSession {
         var entries = [] as Array<[String, Number, Boolean]>;
         var rows = [] as Array<[String, Handle]>;
         var names = rowNames();
+        // R33 and D37: the last BMS that was live, not one the session is connecting to.
+        var currentKey = store.currentKey();
         for (var i = 0; i < sightings.size(); i++) {
             var sighting = sightings[i];
             var at = entries.size();
@@ -263,7 +267,7 @@ class BmsSession {
                 at--;
             }
             var key = sighting.key;
-            var current = key != null && key.equals(bms);
+            var current = key != null && key.equals(currentKey);
             entries = entries.slice(0, at).add([names[i], sighting.rssi, current] as [String, Number, Boolean])
                 .addAll(entries.slice(at, null));
             rows = rows.slice(0, at).add([names[i], sighting.handle] as [String, Handle]).addAll(rows.slice(at, null));
@@ -287,17 +291,25 @@ class BmsSession {
         }
         registered = true;
         // BleLink starts a held scan before it reports the registration (WP13).
-        if (scanOn && scanSince == null) {
-            scanSince = clock.nowMs();
+        if (scanOn) {
+            waits.add(clock.nowMs());
         }
     }
 
-    // Only the latest requested state confirms; an earlier one arriving late changes nothing.
+    // R32: a confirmation of the latest requested state answers every wait, and one of an earlier state answers only
+    // the oldest, so the deadline moves to the next request's time. A failure ends what it answers too, and turns
+    // STUCK.
     function onScanState(scanning as Boolean, ok as Boolean) as Void {
+        if (scanning == scanOn) {
+            waits = [] as Array<Number>;
+        } else if (waits.size() > 0) {
+            waits = waits.slice(1, null);
+        }
         if (!ok) {
             stuck = true;
+            scanFailed = true;
         } else if (scanning == scanOn) {
-            scanSince = null;
+            scanFailed = false;
         }
     }
 
@@ -314,6 +326,7 @@ class BmsSession {
         if (key == null) {
             return;
         }
+        takeName(key, name);
         if (key.equals(bms)) {
             connect(key, handle);
             return;
@@ -486,9 +499,13 @@ class BmsSession {
         if (unsaved) {
             save();
         }
-        if (paired || scanOn) {
+        // After a failed confirmation the scan's state is unknown, so release's stop counts as a request.
+        var stopping = scanOn || scanFailed;
+        if (paired || stopping) {
             paired = false;
-            track(false);
+            if (stopping) {
+                request(false);
+            }
             link.release();
         }
         connected = false;
@@ -516,22 +533,20 @@ class BmsSession {
         changed = true;
     }
 
-    // R32 waits for a change of scan state only; asking for the state the scan is in sends nothing.
+    // Asking for the state the scan is in sends nothing, unless a confirmation failed since (R33's START).
     private function scan(on as Boolean) as Void {
-        if (on != scanOn) {
-            track(on);
+        if (on != scanOn || scanFailed) {
+            request(on);
             link.scan(on);
         }
     }
 
-    // A change BleLink holds until the registration starts its wait there.
-    private function track(on as Boolean) as Void {
-        if (on == scanOn) {
-            return;
-        }
+    // R32: each request waits 5 s for its confirmation; a request BleLink holds starts its wait at the registration.
+    private function request(on as Boolean) as Void {
         scanOn = on;
-        if (registered && scanSince == null) {
-            scanSince = clock.nowMs();
+        scanFailed = false;
+        if (registered) {
+            waits.add(clock.nowMs());
         }
     }
 
@@ -542,13 +557,33 @@ class BmsSession {
             var sighting = sightings[i];
             if (handle.equals(sighting.handle)) {
                 sighting.rssi = rssi;
-                if (name != null) {
+                var key = sighting.key;
+                if (name != null && !name.equals(sighting.name)) {
                     sighting.name = name;
+                    if (key != null) {
+                        takeName(key, name);
+                    }
                 }
                 return;
             }
         }
-        sightings.add(new Sighting(name, rssi, handle, store.keyOf(handle)));
+        var key = store.keyOf(handle);
+        if (key != null) {
+            takeName(key, name);
+        }
+        sightings.add(new Sighting(name, rssi, handle, key));
+    }
+
+    // D18: a name a scan reports replaces the saved BMS's name, in its place; no name keeps it.
+    private function takeName(key as String, name as String or Null) as Void {
+        if (name == null) {
+            return;
+        }
+        var saved = store.list();
+        var at = Stored.indexOf(saved, key);
+        if (at >= 0 && !name.equals(saved[at].name)) {
+            store.rename(key, name);
+        }
     }
 
     // D43: each row's name in the order found: its latest reported name, else its saved name, else BMS <n> with the
