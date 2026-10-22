@@ -153,6 +153,9 @@ review.
 | D36 | A stopped estimate's word stands alone on its line, larger and centered (`alone` true), whatever its state: R17's "the state word alone" means what it means in R19 and R34, R27's layout. A stopped `Discharging` or `Charging` page has no triangle, watts, or line 2. |
 | D37 | The store's order is use, and use is going live: a newly chosen BMS goes last, a re-chosen one keeps its place and its saved handle, and only `setCurrent` reorders. `setCurrent` with an unsaved key changes nothing. A ninth choice drops from the end until 8 remain, then adds the new one. A key that leaves the list, or a counter key handed to a new BMS, never stays in `last`. |
 | D38 | `Format.capacity` rounds each value from 10 mAh to the nearest 0.1 Ah, half up, as `nearest` does for durations: 10044 reads `100.4`, 10045 reads `100.5`. |
+| D39 | A page with no data (R38) still shows the connection. TRYING adds nothing, as P1 shows. LOST and STUCK add the red dot, on the main and Details pages alike, and STUCK adds R32's two bottom lines on the main page, which is the only page with bottom lines. With no top line, the view draws the dot alone, centered on x 227 at the top line's height. |
+| D40 | Any R16 alert, a protection bit or a switched-off output, outranks STUCK's bottom lines while a reading shows. An output off with no protection bit keeps its foot, with no action line. |
+| D41 | With no temperature sensors, `DetailsModel.temperatures` is null and the view leaves that line out. |
 
 ## Environment
 
@@ -383,7 +386,7 @@ enum Status { STATUS_TRYING, STATUS_LIVE, STATUS_LOST, STATUS_STUCK }
 // WP6, source/PageModel.mc: app only, so the glance never reaches Reading or Status.
 // WP17 rewrites it to this.
 class ScreenModel {
-    var connecting as Boolean;         // R38: draw only "Connecting..." and the page dots
+    var connecting as Boolean;         // R38: "Connecting...", the page dots, and the dot and foot D39 sets
     var ringFill as Number;            // 0 to 100; 0 draws the track only
     var ringColor as Number;
     var name as String or Null;        // only with 2 or more chosen BMSes
@@ -407,12 +410,12 @@ class ScreenModel {
     var page as Number;                // 0 main, 1 Details; there are always 2 page dots
 }
 class DetailsModel {  // WP17
-    var connecting as Boolean;         // R38
+    var connecting as Boolean;         // R38: "Connecting...", the page dots, and the dot D39 sets
     var ringFill as Number;
     var ringColor as Number;
     var dot as Number or Null;
     var top as String or Null;
-    var temperatures as String or Null;
+    var temperatures as String or Null;  // null with no sensors (D41)
     var capacity as String or Null;
     var cycles as String or Null;
     var balancing as String or Null;
@@ -626,7 +629,9 @@ cold`, 8 `Charge overcurrent`, 9 `Discharge overcurrent`, 10 `Short
 circuit`, 11 `BMS chip error`, 12 `Outputs locked`. The action names the
 switched-off output: `Discharge off`, `Charge off`, or `Outputs off`. With
 an output off and no protection bit, the foot is the output in ALERT and
-the action is null. A protection alert outranks STUCK's lines.
+the action is null. A protection or output-off alert outranks STUCK's
+lines (D40). A page with no data shows the dot and STUCK's lines as D39
+says.
 
 **Details page, `Pages.details`:** the dot and top line as on the main
 page; the ring as on the main page; values in the SoC's color.
@@ -1072,7 +1077,10 @@ LIVE, TRYING, LOST, and STUCK alike; the dot says which.
 **Tests, red first:** one test per row of S3 (P1 to P16, E1 to E4, L1 to L3)
 and S4 (G1 to G8), asserting every field the row names; a page from X6 at
 20:00 with `Discharging` gray and alone (D36); and a page and a glance from
-X2 at exactly 12 h with `Empty` gray and alone. The old rows' tests go.
+X2 at exactly 12 h with `Empty` gray and alone; P1's page and E-row
+Details under LOST and STUCK (D39); P14's reading under STUCK with the
+protection bit cleared, keeping `Discharge off` (D40); and E1 with no
+temperatures (D41). The old rows' tests go.
 
 ### WP8: Session
 
@@ -1705,3 +1713,18 @@ rewrote the plan to match, in place:
   WP17 commits.
 - **The 32-cell cap.** Accepted: D34 numbers cells 1 to 32, and a shift of
   32 or more would wrap.
+
+### 22 October 2026, WP17 questions
+
+- **Q1, a page with no data under LOST or STUCK.** R38 says such a page
+  shows only `Connecting...`, but R32 exists so that a stuck Bluetooth
+  layer tells the owner to restart the watch, and the errata show it can
+  stick right at launch. Ruled D39: TRYING adds nothing (P1); LOST and
+  STUCK add the red dot on both pages, as the Details page's dot follows
+  the main page's; STUCK adds its two lines on the main page only. The dot
+  stands alone where the top line would be. Listed for the owner.
+- **Q2, an output off with no protection bit, under STUCK.** R16 treats a
+  protection bit and a switched-off output alike, so ruled D40: either
+  outranks STUCK's lines.
+- **Q3, no temperature sensors.** Ruled D41: `temperatures` is null and the
+  view leaves the line out. A bare ` °C` would look broken.
