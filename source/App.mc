@@ -144,6 +144,7 @@ class PowerPressureApp extends Application.AppBase {
         }
         inactive = true;
         stopTimer();
+        publish(session);
         session.suspend();
         dropRows();
     }
@@ -155,6 +156,7 @@ class PowerPressureApp extends Application.AppBase {
             return;
         }
         stopTimer();
+        publish(session);
         session.close();
         dropRows();
     }
@@ -180,6 +182,7 @@ class PowerPressureApp extends Application.AppBase {
         if (session == null || navigator == null) {
             return;
         }
+        publish(session);
         session.openList();
         listing = true;
         overPages = true;
@@ -241,7 +244,8 @@ class PowerPressureApp extends Application.AppBase {
 
     // R40: the complication's value for the current BMS, which a session's first reading makes it, with the session's
     // snapshot appended and at its time, as the page shows it. Each reading is a new object, so a frozen one (R35)
-    // isn't published again.
+    // isn't published again. The tick publishes, and so does every call that ends a session first, as the end drops
+    // the reading: one that arrived after the last tick still reaches the complication.
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     private function publish(session as BmsSession) as Void {
         var reading = session.reading();
@@ -252,8 +256,14 @@ class PowerPressureApp extends Application.AppBase {
         published = reading;
         var source = Stored.glanceSource();
         if (source != null) {
-            Complication.publish(Complication.value(source[0], Cycle.append(source[1], live), live.time));
+            send(Complication.value(source[0], Cycle.append(source[1], live), live.time));
         }
+    }
+
+    // The app's one call to Complications, which unit tests can't observe, so a test's subclass records it instead.
+    (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
+    protected function send(value as String or Null) as Void {
+        Complication.publish(value);
     }
 
     // D43: every call that drops the session's rows also drops what the list drew, so a tap never refers to rows the
