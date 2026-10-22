@@ -978,3 +978,65 @@ function sessionTurnsStuckAndWaitsAcrossTheTimerRollover(logger as Logger) as Bo
         box.restore();
     }
 }
+
+// R32: a confirmation counts only for a request of its own state. Opening the list from a live session sends
+// release's stop with the scan already off, so a stop confirmed then answers no request, and the list's start, never
+// confirmed, still turns STUCK 5 s after it.
+(:test)
+function sessionMatchesAConfirmationOnlyToARequestOfItsState(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.connect();
+        run.reply(JbdFrames.REPLY);
+        run.link.confirms = false;
+        run.to(1000);
+        run.session.openList();
+        var ok = CycleCases.equal(logger, run.link.take(), "release, scan on");
+        run.to(1100);
+        run.link.events().onScanState(false, true);
+        run.session.closeList();
+        ok = CycleCases.equal(logger, run.link.take(), "") && ok;
+        run.at(5999);
+        ok = SessionCases.status(logger, run, STATUS_TRYING) && ok;
+        run.at(6000);
+        return SessionCases.status(logger, run, STATUS_STUCK) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R32: a failure ends every open wait, whatever state it reports, so after a reply clears STUCK no earlier deadline
+// raises it again.
+(:test)
+function sessionEndsEveryWaitOnAFailure(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var ok = true;
+        var reported = [true, false] as Array<Boolean>;
+        for (var i = 0; i < reported.size(); i++) {
+            var run = new SessionRun(true);
+            run.link.confirms = false;
+            run.session.resume();
+            run.found("JBD-1", -60, "h1");
+            run.to(500);
+            run.link.events().onConnected();
+            run.to(1000);
+            run.link.events().onScanState(reported[i], false);
+            ok = SessionCases.status(logger, run, STATUS_STUCK) && ok;
+            run.link.events().onReady();
+            run.to(1500);
+            run.reply(JbdFrames.REPLY);
+            run.at(5000);
+            run.at(5500);
+            ok = SessionCases.status(logger, run, STATUS_LIVE) && ok;
+            run.at(6000);
+            ok = SessionCases.status(logger, run, STATUS_LIVE) && ok;
+        }
+        return ok;
+    } finally {
+        box.restore();
+    }
+}

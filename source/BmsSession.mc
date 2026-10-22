@@ -70,8 +70,8 @@ class BmsSession {
     // The scan state last requested, and whether a confirmation reported a failure since.
     private var scanOn as Boolean = false;
     private var scanFailed as Boolean = false;
-    // R32: when each unconfirmed scan-state request reached the watch, oldest first.
-    private var waits as Array<Number> = [] as Array<Number>;
+    // R32: each unconfirmed scan-state request, [state, when it reached the watch], oldest first.
+    private var waits as Array<[Boolean, Number]> = [] as Array<[Boolean, Number]>;
     // Holds until a reply.
     private var stuck as Boolean = false;
 
@@ -197,7 +197,7 @@ class BmsSession {
             registerSince = null;
         }
         // Each wait turns STUCK once, so a reply that clears it isn't undone by the same wait.
-        while (waits.size() > 0 && now - waits[0] >= STUCK_MS) {
+        while (waits.size() > 0 && now - waits[0][1] >= STUCK_MS) {
             stuck = true;
             waits = waits.slice(1, null);
         }
@@ -292,24 +292,31 @@ class BmsSession {
         registered = true;
         // BleLink starts a held scan before it reports the registration (WP13).
         if (scanOn) {
-            waits.add(clock.nowMs());
+            waits.add([true, clock.nowMs()] as [Boolean, Number]);
         }
     }
 
-    // R32: a confirmation of the latest requested state answers every wait, and one of an earlier state answers only
-    // the oldest, so the deadline moves to the next request's time. A failure ends what it answers too, and turns
-    // STUCK.
+    // R32: a confirmation of the latest requested state answers every wait. One of an earlier state answers the
+    // oldest wait for that state and every older one, so the deadline moves to the next request's time; with no wait
+    // for its state, it answers nothing, as release's stop of a scan already off is no request. A failure, whatever
+    // state it reports, turns STUCK, ends every wait, and has the scan asked for again.
     function onScanState(scanning as Boolean, ok as Boolean) as Void {
-        if (scanning == scanOn) {
-            waits = [] as Array<Number>;
-        } else if (waits.size() > 0) {
-            waits = waits.slice(1, null);
-        }
         if (!ok) {
             stuck = true;
             scanFailed = true;
-        } else if (scanning == scanOn) {
+            waits = [] as Array<[Boolean, Number]>;
+            return;
+        }
+        if (scanning == scanOn) {
             scanFailed = false;
+            waits = [] as Array<[Boolean, Number]>;
+            return;
+        }
+        for (var i = 0; i < waits.size(); i++) {
+            if (waits[i][0] == scanning) {
+                waits = waits.slice(i + 1, null);
+                return;
+            }
         }
     }
 
@@ -499,11 +506,11 @@ class BmsSession {
         if (unsaved) {
             save();
         }
-        // After a failed confirmation the scan's state is unknown, so release's stop counts as a request.
-        var stopping = scanOn || scanFailed;
-        if (paired || stopping) {
+        // Release also stops a scan that's already off; whether the watch confirms that is unmeasured, so it's no
+        // request.
+        if (paired || scanOn) {
             paired = false;
-            if (stopping) {
+            if (scanOn) {
                 request(false);
             }
             link.release();
@@ -546,7 +553,7 @@ class BmsSession {
         scanOn = on;
         scanFailed = false;
         if (registered) {
-            waits.add(clock.nowMs());
+            waits.add([on, clock.nowMs()] as [Boolean, Number]);
         }
     }
 
