@@ -58,7 +58,8 @@ them.
 ### Owner rulings
 
 Decided with the owner on 21 October 2026. The numbers match the design
-doc's decisions; R22 to R27 come from the owner's feedback on the screens.
+doc's decisions; R22 to R27 come from the owner's feedback on the screens,
+and R28 to R32 from the probe results on 22 October 2026.
 
 | # | Ruling |
 |---|---|
@@ -72,8 +73,8 @@ doc's decisions; R22 to R27 come from the owner's feedback on the screens.
 | R9 | Colors are full under 60 min since the last snapshot, muted from then until the projection runs out, and gray after. A gap of more than 12 h between snapshots starts a new cycle. |
 | R10 | Ring zones by displayed SoC: green above 40%, orange from 15% to 40%, red below 15%. |
 | R11 | Only the state word and its triangle carry a state color: blue for `Charging` and `Full`, violet for `Discharging`, blue-gray for `Disconnected`. Watts and other numbers are white, muted, or gray by freshness. |
-| R12 | A BMS's key is its address, rebuilt from the advertisement's manufacturer data, which is the address with its bytes reversed: company ID `0xBBCC` and data `AA 37 C1 A4` give `A4:C1:37:AA:BB:CC`. `ScanResult.hasAddress` confirms it. Screens show the name, never the address. |
-| R13 | Discovery keeps advertisements that list service `FF00` or whose name starts with `JBD-`, and saves each one's `ScanResult`. Later launches call `pairDevice` on the saved result with no app scan. |
+| R12 | The watch never receives a BMS's address, so a saved BMS is keyed by a counter (D29) and matched by its saved `ScanResult`: a scan result that `equals` the saved one is the same BMS. Screens show the name. With only one battery in range, it's unproven that a second JBD battery wouldn't match; the owner fixes that if it happens. |
+| R13 | Discovery keeps advertisements that list service `FF00` or whose name starts with `JBD-`, and saves each one's `ScanResult`. Connecting always scans first: the app takes the scan result that matches the page's BMS (R12) and calls `pairDevice` on it with the scan still running, then stops the scan once connected. It never calls `pairDevice` on a stored result. |
 | R14 | One page per saved BMS; swipe up or down to switch; the name on top only when more than one is saved; only the visible page's BMS connects. |
 | R15 | Holding BACK opens a menu with `Forget this BMS`, which deletes its saved device and its cycle. |
 | R16 | While live, an active protection bit or a switched-off output replaces voltage and current on the bottom line, in red. Estimates never show it. |
@@ -88,6 +89,11 @@ doc's decisions; R22 to R27 come from the owner's feedback on the screens.
 | R25 | A displayed SoC of 99% or more reads `100%`. |
 | R26 | The app is read-only. The only command it sends is `DD A5 03 00 FF FD 77`. |
 | R27 | `Full` and `Disconnected` stand alone on their line, larger and centered. |
+| R28 | When the app leaves the screen (`AppBase.onInactive`) or closes, it releases the BMS. Coming back (`onActive`) scans and reconnects. |
+| R29 | A dropped connection keeps its pairing: the page keeps the last reading and shows that it's reconnecting, and the watch reconnects on its own when the BMS is back in range. |
+| R30 | Closing the app is the only cutoff. No timeout ends a search, a connection attempt, or a reconnect; timeouts only decide when a message appears, and the app keeps trying underneath. |
+| R31 | Messages are short and don't list causes: one `not found` message covers a BMS out of range and one held by the phone app. |
+| R32 | If the watch doesn't answer a Bluetooth request within 5 s, the page says that Bluetooth isn't responding and to restart the watch. |
 
 ### Orchestrator defaults
 
@@ -103,7 +109,7 @@ review.
 | D5 | Screen text is English, in code. Only the app name lives in `strings.xml`. |
 | D6 | Storage keys: `bmses` holds `[key, name]` pairs; `scan-<key>` holds one BMS's handle; `cycle-<key>` holds its snapshots; `last` holds the key last viewed. Every load validates its value; a snapshot with an unknown state or a non-number field is dropped. |
 | D7 | Every 60 s while live, the session saves `Cycle.append(cycle at session start, session snapshot)` as the cycle, so a crash loses at most a minute and the glance always sees the session. |
-| D8 | Timeouts: scan 10 s, connect 15 s, reply 2 s with 3 resends, poll every 5 s. |
+| D8 | Poll every 5 s, one request at a time. Under R30, the delays before each message are open until the probe rulings' second round. |
 | D9 | Fonts are vector Roboto through `Graphics.getVectorFont`, as in token-pressure's `source/Draw.mc`. |
 | D10 | A probe build, `make probe`, measures the watch facts in WP3. It's never shipped. |
 | D11 | Ages read `just now` under 1 min, then `5 min ago`, `3 h ago`, and `2 d ago`, rounded down. |
@@ -769,6 +775,10 @@ the glance fallback; a corrupt `bmses` or `cycle-<key>` loading as empty;
 
 ### WP8: Session
 
+**Pending:** this section is rewritten after the second round of probe
+rulings. R12, R13, and R28 to R32 replace its connection steps, its
+timeouts, and the tests that check them.
+
 **Scope:** `source/BmsSession.mc`, `source-mock/FakeLink.mc` `(:test)`,
 a fake clock in the tests, and `source-mock/BmsSessionTest.mc`.
 
@@ -1093,3 +1103,22 @@ overwriting the last one. Part of Run 5 was lost that way.
   connection drops or the app leaves the screen, the timeouts (D8), and
   the messages for a BMS held by the phone and for a Bluetooth layer that
   stops answering.
+
+### 22 October 2026, probe rulings, round 1
+
+- **Q1, telling BMSes apart: by the saved scan result (R12).** The owner
+  has one battery; a second one was only planning ahead. If a second JBD
+  battery matches the first, the owner fixes it then.
+- **Q2, connecting: always scan, with the scan on until connected (R13).**
+- **Q3, leaving the screen: release the BMS (R28).**
+- **Q4, a dropped connection: keep it and show that it's reconnecting
+  (R29).**
+- **Q5, the phone app holding the BMS: one short message (R31).** The
+  owner noted that out of range and held by the phone look the same to the
+  watch, so the message shouldn't list causes. The proposed `Move closer,
+  or close the BMS app on your phone` is too long for the action line.
+- **Q6, Bluetooth not answering: detect it after 5 s (R32).**
+- **New, from the owner: closing the app is the only cutoff (R30).** No
+  timeout stops the search or the connection; a timeout only shows a
+  message, and the owner can close the app or keep waiting. This replaces
+  D8's scan and connect timeouts and WP8's `STATUS_LOST` release.
