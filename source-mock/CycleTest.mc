@@ -2,7 +2,7 @@ import Toybox.Lang;
 import Toybox.Test;
 
 // The battery of the plan's worked example (S2): nominal capacity 12500, times from a Monday at
-// 00:00 with a zero time zone offset. Expected values come from S2, not from the code under test.
+// 00:00 with a zero time zone offset. Expected values come from S2.
 (:test)
 module CycleCases {
     const NOMINAL = 12500;
@@ -217,7 +217,7 @@ function s2Step9ShowsFullOnceTheChargeProjectionFills(logger as Logger) as Boole
     return CycleCases.flat(logger, cycle, CycleCases.at(1, 20, 0), 100, STATE_FULL, false, TIER_MUTED) && ok;
 }
 
-// R17 and D32: exactly 12 h after E the projection stops at the Full it had reached.
+// R17 and D32: exactly 12 h after E.
 (:test)
 function s2Step10StopsAtFullExactly12hAfterE(logger as Logger) as Boolean {
     var cycle = CycleCases.cycleAfter(5);
@@ -316,7 +316,7 @@ function tierMutesAt11h59MinAndGraysAt12h(logger as Logger) as Boolean {
     return CycleCases.flat(logger, cycle, capped, 21, STATE_DISCHARGING, true, TIER_GRAY) && ok;
 }
 
-// R34: Empty projects flat, even with a discharging current outside the dead band.
+// R34
 (:test)
 function estimateProjectsEmptyFlat(logger as Logger) as Boolean {
     var empty = CycleCases.snapshot(CycleCases.at(0, 9, 0), 0, 0, -100, 2240);
@@ -331,7 +331,7 @@ function estimateIsNullForAnEmptyCycle(logger as Logger) as Boolean {
     return CycleCases.equal(logger, Cycle.estimate([] as Array<Snapshot>, CycleCases.MON), null);
 }
 
-// D25: the estimate never divides by a nominal capacity of 0.
+// D25
 (:test)
 function estimateIsNullForANominalCapacityOf0(logger as Logger) as Boolean {
     var start = CycleCases.at(0, 9, 0);
@@ -339,13 +339,13 @@ function estimateIsNullForANominalCapacityOf0(logger as Logger) as Boolean {
     return CycleCases.equal(logger, Cycle.estimate([snapshot] as Array<Snapshot>, start + 600), null);
 }
 
-// D25: a stored state that its current disagrees with leaves a rate of 0, which projects flat.
+// D25
 (:test)
 function estimateProjectsAStoredDischargeWithNoCurrentFlat(logger as Logger) as Boolean {
     return CycleCases.storedProjectsFlat(logger, 0, STATE_DISCHARGING);
 }
 
-// D25: so does a rate against the state.
+// D25
 (:test)
 function estimateProjectsAStoredDischargeThatChargesFlat(logger as Logger) as Boolean {
     return CycleCases.storedProjectsFlat(logger, 400, STATE_DISCHARGING);
@@ -356,7 +356,7 @@ function estimateProjectsAStoredChargeThatDischargesFlat(logger as Logger) as Bo
     return CycleCases.storedProjectsFlat(logger, -400, STATE_CHARGING);
 }
 
-// R25 while discharging: 99% reads 100 and stays Discharging. At its own time the SoC is the stored one.
+// R25
 (:test)
 function estimateShows99PercentAs100WhileDischarging(logger as Logger) as Boolean {
     var start = CycleCases.at(0, 9, 0);
@@ -385,7 +385,7 @@ function rateUsesTheSlopeFromASpanOf600s(logger as Logger) as Boolean {
     return CycleCases.equal(logger, Cycle.rate(spanned), -600.0) && ok;
 }
 
-// D22: a slope of 0 or of the wrong sign falls back to the last snapshot's mean current.
+// D22
 (:test)
 function rateFallsBackToTheMeanCurrentOnAFlatOrWrongWaySlope(logger as Logger) as Boolean {
     var start = CycleCases.at(0, 9, 0);
@@ -413,7 +413,7 @@ function rateFallsBackToTheMeanCurrentOnAFlatOrWrongWaySlope(logger as Logger) a
     return estimate != null && CycleCases.equal(logger, estimate.timeLeft, 45900) && ok;
 }
 
-// D22: a slope inside the 50 dead band falls back too, so a nearly flat cycle keeps a realistic time left.
+// D22
 (:test)
 function rateFallsBackToTheMeanCurrentOnASlopeInsideTheDeadBand(logger as Logger) as Boolean {
     var start = CycleCases.at(0, 9, 0);
@@ -437,7 +437,7 @@ function rateFallsBackToTheMeanCurrentOnASlopeInsideTheDeadBand(logger as Logger
     return ok;
 }
 
-// D23: Empty in full color until 60 min after the snapshot, then muted (R34).
+// D23 and R34
 (:test)
 function tierKeepsADischargeThatEmptiesWithin60MinInFullColor(logger as Logger) as Boolean {
     // 300 at 7.54 A empties in 1432 s.
@@ -447,7 +447,7 @@ function tierKeepsADischargeThatEmptiesWithin60MinInFullColor(logger as Logger) 
     return CycleCases.flat(logger, cycle, n.time + 60 * 60, 0, STATE_EMPTY, false, TIER_MUTED) && ok;
 }
 
-// D23: Full in full color until 60 min after the snapshot, then muted (R21).
+// D23 and R21
 (:test)
 function tierKeepsAChargeThatFillsWithin60MinInFullColor(logger as Logger) as Boolean {
     // 625 short of full at 20.00 A fills in 1125 s.
@@ -457,7 +457,7 @@ function tierKeepsAChargeThatFillsWithin60MinInFullColor(logger as Logger) as Bo
     return CycleCases.step(logger, cycle, g.time + 60 * 60, 1, 100, STATE_FULL, null, null, TIER_MUTED) && ok;
 }
 
-// R34's table: Empty at 0% unless charging.
+// R34
 (:test)
 function stateOfSplitsAtTheDeadBand0And99Percent(logger as Logger) as Boolean {
     return CycleCases.states(logger, [
@@ -468,7 +468,7 @@ function stateOfSplitsAtTheDeadBand0And99Percent(logger as Logger) as Boolean {
     ] as Array<[Number, Number, State]>);
 }
 
-// The gap and the tolerance (125 here) start a new cycle only when exceeded.
+// The tolerance is 125 here.
 (:test)
 function appendStartsACycleOnlyPastTheGapAndTheTolerance(logger as Logger) as Boolean {
     var start = CycleCases.at(0, 9, 0);
@@ -496,7 +496,7 @@ function appendStartsACycleOnlyPastTheGapAndTheTolerance(logger as Logger) as Bo
     return ok;
 }
 
-// D14: the first snapshot stays, as the rate's span starts there.
+// D14
 (:test)
 function appendDropsTheSecondOldestOfThirtyThree(logger as Logger) as Boolean {
     var cycle = [] as Array<Snapshot>;
@@ -511,7 +511,7 @@ function appendDropsTheSecondOldestOfThirtyThree(logger as Logger) as Boolean {
     return CycleCases.equal(logger, full[31].time, CycleCases.MON + 32 * 600) && ok;
 }
 
-// D7 appends the session's snapshot to the same cycle every 60 s, so append must copy.
+// D7
 (:test)
 function appendNeverChangesItsInput(logger as Logger) as Boolean {
     var one = [CycleCases.a()] as Array<Snapshot>;
@@ -526,7 +526,7 @@ function appendNeverChangesItsInput(logger as Logger) as Boolean {
     return CycleCases.equal(logger, full[1].time, CycleCases.MON + 600) && ok;
 }
 
-// The cycle-<key> Storage format (D6): the fields in declaration order.
+// D6
 (:test)
 function snapshotRoundTripsThroughItsStorageArray(logger as Logger) as Boolean {
     var a = CycleCases.a();
@@ -571,7 +571,7 @@ function snapshotFromArrayRejectsBadValues(logger as Logger) as Boolean {
     return ok;
 }
 
-// R34: Empty is stored as 4, after the states stored before it (D6).
+// R34 and D6
 (:test)
 function snapshotFromArrayAcceptsTheEmptyState(logger as Logger) as Boolean {
     var ok = CycleCases.equal(logger, STATE_EMPTY as Number, 4);

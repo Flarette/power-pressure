@@ -19,7 +19,7 @@ typedef Navigator as interface {
     function switchTo(view as Views, delegate as InputDelegates) as Void;
 };
 
-// The app's Navigator: the list slides in from the right and back out.
+// The app's Navigator.
 class ScreenNavigator {
 
     function initialize() {
@@ -39,30 +39,26 @@ class ScreenNavigator {
 }
 
 // The glance and the background service construct this class too, so initialize creates nothing; the session and the
-// link exist only from getInitialView on (D17), and every callback that reaches them checks for them. The background
-// service reaches the class through getServiceDelegate, so it's (:background), and every app-only method turns off the
-// background check as well as the glance check.
+// link exist only from getInitialView on (D17), and every callback that reaches them checks for them.
 (:background)
 class PowerPressureApp extends Application.AppBase {
 
-    // D3: one Timer drives the session.
+    // D3
     static const TICK_MS = 1000;
-    // D8: the background service's interval.
+    // D8
     static const SERVICE_S = 15 * 60;
 
     private var session as BmsSession or Null = null;
     private var timer as Timer.Timer or Null = null;
     private var pages as BatteryView or Null = null;
-    // The list while it's on screen.
     private var list as BmsListView or Null = null;
     private var navigator as Navigator or Null = null;
-    // Whether the list is on screen, and whether it was opened over the pages rather than at the first launch.
     private var listing as Boolean = false;
     private var overPages as Boolean = false;
-    // From onInactive to onActive. getInitialView starts the session, so an onActive at launch, which the SDK docs
-    // neither promise nor rule out, changes nothing.
+    // getInitialView starts the session, so an onActive at launch, which the SDK docs neither promise nor rule out,
+    // changes nothing.
     private var inactive as Boolean = false;
-    // The reading the complication was last published for (R40).
+    // R40
     private var published as Reading or Null = null;
 
     function initialize() {
@@ -94,7 +90,7 @@ class PowerPressureApp extends Application.AppBase {
         self.navigator = navigator;
         var pages = new BatteryView(session, store, clock);
         self.pages = pages;
-        // R33: the first launch, with nothing chosen, opens on the list.
+        // R33
         if (store.list().size() == 0) {
             session.openList();
             listing = true;
@@ -111,13 +107,13 @@ class PowerPressureApp extends Application.AppBase {
         return [new BatteryGlance()];
     }
 
-    // R40: the service runs apart from the app, and the glance never reaches it.
+    // R40
     (:typecheck(disableGlanceCheck))
     function getServiceDelegate() as [System.ServiceDelegate] {
         return [new ComplicationService()];
     }
 
-    // R28: coming back scans again, for the list if it's on screen, as suspend closed it.
+    // R28
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     function onActive(state as Dictionary?) as Void {
         var session = self.session;
@@ -135,7 +131,7 @@ class PowerPressureApp extends Application.AppBase {
         WatchUi.requestUpdate();
     }
 
-    // R28: leaving the screen saves the snapshot and releases the BMS.
+    // R28
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     function onInactive(state as Dictionary?) as Void {
         var session = self.session;
@@ -161,7 +157,7 @@ class PowerPressureApp extends Application.AppBase {
         dropRows();
     }
 
-    // D3 and D44: redraws only when the session says the pages changed. R40: publishes each new reading.
+    // D3, D44, and R40
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     function onTick() as Void {
         var session = self.session;
@@ -174,7 +170,7 @@ class PowerPressureApp extends Application.AppBase {
         publish(session);
     }
 
-    // START on either page (R33). The session releases the BMS, which doesn't advertise while connected.
+    // START on either page (R33).
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     function openList() as Void {
         var session = self.session;
@@ -191,8 +187,7 @@ class PowerPressureApp extends Application.AppBase {
         navigator.push(list, new BmsListDelegate(self, list));
     }
 
-    // BACK in the list: back to the page it was opened from, searching again. False on the first launch, with no
-    // page under the list, so BACK closes the app.
+    // BACK in the list. False on the first launch, with no page under the list, so BACK closes the app.
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     function closeList() as Boolean {
         var session = self.session;
@@ -208,9 +203,7 @@ class PowerPressureApp extends Application.AppBase {
         return true;
     }
 
-    // A tap on a list row, an index into the last listEntries: connects to it and returns to the main page. The
-    // session takes only a row it still lists, which, as dropRows keeps the two together, is a row the list holds; any
-    // other leaves the list on screen.
+    // A tap on a list row, an index into the last listEntries.
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     function choose(row as Number) as Void {
         var session = self.session;
@@ -242,10 +235,7 @@ class PowerPressureApp extends Application.AppBase {
         }
     }
 
-    // R40: the complication's value for the current BMS, which a session's first reading makes it, with the session's
-    // snapshot appended and at its time, as the page shows it. Each reading is a new object, so a frozen one (R35)
-    // isn't published again. The tick publishes, and so does every call that ends a session first, as the end drops
-    // the reading: one that arrived after the last tick still reaches the complication.
+    // R40. Each reading is a new object, so a frozen one (R35) isn't published again.
     (:typecheck([disableBackgroundCheck, disableGlanceCheck]))
     private function publish(session as BmsSession) as Void {
         var reading = session.reading();

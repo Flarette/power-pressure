@@ -25,9 +25,9 @@ class SystemClock {
     }
 }
 
-// One BMS advertising in the list: its advertisements merged by equals, with the latest name and signal (D35).
+// One BMS advertising in the list (D35).
 class Sighting {
-    var name as String or Null;  // the latest name an advertisement reported
+    var name as String or Null;
     var rssi as Number;
     var handle as Handle;
     var key as String or Null;   // the saved BMS whose handle equals it, or null
@@ -41,9 +41,8 @@ class Sighting {
 }
 
 // The BLE session with one BMS (R1, R13, R28 to R30, R32, R33, R35, R36, D7, D8, D31). The app's 1 s timer calls
-// tick, which runs every timeout (D3), and the link calls the LinkListener methods. A session runs from the first
-// reading until suspend, close, or openList, across drops the watch restores; each session adds one snapshot to the
-// BMS's cycle. All times are ms from clock.nowMs(), compared as differences, as System.getTimer() wraps.
+// tick (D3), and the link calls the LinkListener methods. All times are ms from clock.nowMs(), compared as
+// differences, as System.getTimer() wraps.
 class BmsSession {
 
     // D8
@@ -61,58 +60,51 @@ class BmsSession {
     private var store as BmsStore;
     private var clock as Clock;
 
-    // The BMS the session is for: the current one, and from a connect on, the one it connects to.
     private var bms as String or Null = null;
 
-    // R32: when the registration was requested, until it's confirmed.
+    // R32
     private var registerSince as Number or Null;
     private var registered as Boolean = false;
-    // The scan state last requested, and whether a confirmation reported a failure since.
     private var scanOn as Boolean = false;
     private var scanFailed as Boolean = false;
     // R32: each unconfirmed scan-state request, [state, when it reached the watch], oldest first.
     private var waits as Array<[Boolean, Number]> = [] as Array<[Boolean, Number]>;
-    // Holds until a reply.
     private var stuck as Boolean = false;
 
-    // R36: a search waits for one connect, then ignores results until the next search.
+    // R36
     private var searching as Boolean = false;
     private var searchSince as Number = 0;
-    // The chosen BMSes heard in this search, by key.
     private var heard as Dictionary<String, Handle> = {} as Dictionary<String, Handle>;
 
-    // A connect was issued and not released.
     private var paired as Boolean = false;
     private var connected as Boolean = false;
-    // Notifications are on, so the poll runs.
     private var ready as Boolean = false;
-    // D42: one request at a time.
+    // D42
     private var pending as Boolean = false;
     private var sentAt as Number = 0;
     private var missed as Number = 0;
-    // From a reply until the second missed reply in a row, a drop, or the session's end.
     private var live as Boolean = false;
-    // D8: when trying began, the search's start or the first missed reply; null while replies arrive.
+    // D8
     private var tryingSince as Number or Null = null;
     private var buffer as FrameBuffer;
 
-    // This session's latest reading, and the sum and count of every reading's current for the mean (R1).
+    // R1
     private var latest as Reading or Null = null;
     private var latestUtc as Number = 0;
     private var total as Long = 0l;
     private var count as Number = 0;
-    // D7: the cycle as it was at the session's start, which every save appends the session's snapshot to.
+    // D7
     private var base as Array<Snapshot> = [] as Array<Snapshot>;
     private var savedAt as Number = 0;
     private var unsaved as Boolean = false;
 
-    // R33: the list's rows in the order found, and the rows as the last listEntries returned them, [name, handle].
+    // R33
     private var listing as Boolean = false;
     private var listSince as Number = 0;
     private var sightings as Array<Sighting> = [] as Array<Sighting>;
     private var listed as Array<[String, Handle]> = [] as Array<[String, Handle]>;
 
-    // D44: what the pages last drew from.
+    // D44
     private var changed as Boolean = true;
     private var drawnStatus as Status = STATUS_TRYING;
     private var drawnWaited as Boolean = false;
@@ -165,8 +157,7 @@ class BmsSession {
         scan(true);
     }
 
-    // A tap on row, an index into the last listEntries: saves the BMS under the name the row showed (D43), closes
-    // the list, and connects with the scan on (R13). Only going live makes it current (D37).
+    // A tap on row, an index into the last listEntries (R13, D37, D43).
     function choose(row as Number) as Void {
         if (!listing || row < 0 || row >= listed.size()) {
             return;
@@ -187,8 +178,7 @@ class BmsSession {
         search();
     }
 
-    // Every second: the 2 s switch, R32's deadlines, the poll, and the 60 s save. True when a page should redraw
-    // (D44).
+    // Every second: true when a page should redraw (D44).
     function tick() as Boolean {
         var now = clock.nowMs();
         var since = registerSince;
@@ -196,7 +186,6 @@ class BmsSession {
             stuck = true;
             registerSince = null;
         }
-        // Each wait turns STUCK once, so a reply that clears it isn't undone by the same wait.
         while (waits.size() > 0 && now - waits[0][1] >= STUCK_MS) {
             stuck = true;
             waits = waits.slice(1, null);
@@ -236,7 +225,7 @@ class BmsSession {
         return bms;
     }
 
-    // This session's latest reading; it stays through a drop, frozen (R35).
+    // This session's latest reading (R35).
     function reading() as Reading or Null {
         return latest;
     }
@@ -258,7 +247,7 @@ class BmsSession {
         var entries = [] as Array<[String, Number, Boolean]>;
         var rows = [] as Array<[String, Handle]>;
         var names = rowNames();
-        // R33 and D37: the last BMS that was live, not one the session is connecting to.
+        // R33 and D37
         var currentKey = store.currentKey();
         for (var i = 0; i < sightings.size(); i++) {
             var sighting = sightings[i];
@@ -281,8 +270,6 @@ class BmsSession {
         return listing && sightings.size() == 0 && clock.nowMs() - listSince >= LIST_WAIT_MS;
     }
 
-    // LinkListener
-
     function onRegistered(ok as Boolean) as Void {
         registerSince = null;
         if (!ok) {
@@ -290,16 +277,13 @@ class BmsSession {
             return;
         }
         registered = true;
-        // BleLink starts a held scan before it reports the registration (WP13).
+        // BleLink starts a held scan before it reports the registration.
         if (scanOn) {
             waits.add([true, clock.nowMs()] as [Boolean, Number]);
         }
     }
 
-    // R32: a confirmation of the latest requested state answers every wait. One of an earlier state answers the
-    // oldest wait for that state and every older one, so the deadline moves to the next request's time; with no wait
-    // for its state, it answers nothing, as release's stop of a scan already off is no request. A failure, whatever
-    // state it reports, turns STUCK, ends every wait, and has the scan asked for again.
+    // R32
     function onScanState(scanning as Boolean, ok as Boolean) as Void {
         if (!ok) {
             stuck = true;
@@ -328,7 +312,7 @@ class BmsSession {
         if (!searching) {
             return;
         }
-        // R36: a BMS that wasn't chosen never connects outside the list.
+        // R36
         var key = store.keyOf(handle);
         if (key == null) {
             return;
@@ -351,12 +335,12 @@ class BmsSession {
         ready = false;
         pending = false;
         buffer.reset();
-        // R13: the scan runs until the connection is up.
+        // R13
         scan(false);
         link.enableNotifications();
     }
 
-    // D42: the first request goes from the CCCD write's callback.
+    // D42
     function onReady() as Void {
         if (!connected) {
             return;
@@ -376,7 +360,7 @@ class BmsSession {
         }
     }
 
-    // R29: the pairing stays, with no release and no new scan; the values freeze and the dot turns orange.
+    // R29
     function onDisconnected() as Void {
         if (!paired) {
             return;
@@ -395,7 +379,7 @@ class BmsSession {
 
     // The helpers below change the session's state before they call the link, which may answer at once.
 
-    // R36: searches for the current BMS on a running or new scan.
+    // R36
     private function search() as Void {
         bms = store.currentKey();
         searching = true;
@@ -406,7 +390,7 @@ class BmsSession {
         scan(true);
     }
 
-    // R36: from 2 s into a search, the most recently used chosen BMS heard so far.
+    // R36
     private function fallBack() as Void {
         if (!searching || heard.isEmpty() || clock.nowMs() - searchSince < SWITCH_MS) {
             return;
@@ -421,7 +405,7 @@ class BmsSession {
         }
     }
 
-    // R13: pairDevice on a fresh scan result, once per search; BleLink unpairs before every pair.
+    // R13. BleLink unpairs before every pair.
     private function connect(key as String, handle as Handle) as Void {
         bms = key;
         searching = false;
@@ -431,8 +415,7 @@ class BmsSession {
         link.connect(handle);
     }
 
-    // D42: one request at a time; the next goes 5 s after the last send once its reply has arrived, and a request
-    // with no reply in 3 s is resent until a reply comes or the link drops.
+    // D42
     private function poll(now as Number) as Void {
         if (!connected || !ready) {
             return;
@@ -456,15 +439,14 @@ class BmsSession {
         send();
     }
 
-    // R26: the only command the app sends.
+    // R26
     private function send() as Void {
         pending = true;
         sentAt = clock.nowMs();
         link.write(Jbd.REQUEST_BASIC);
     }
 
-    // A reply: the first one of a session makes its BMS current and most recently used (D37) and starts the cycle
-    // the session's saves build on (D7).
+    // D7 and D37
     private function answer(reading as Reading) as Void {
         var key = bms;
         if (key == null) {
@@ -488,7 +470,7 @@ class BmsSession {
         changed = true;
     }
 
-    // D7: the cycle at the session's start with the session's one snapshot; saving again replaces that snapshot.
+    // D7
     private function save() as Void {
         var key = bms;
         var snapshot = liveSnapshot();
@@ -500,8 +482,7 @@ class BmsSession {
         unsaved = false;
     }
 
-    // D31: ends the session, the search, or the list: saves the snapshot and releases the link. The key stays, as
-    // the pages keep showing its BMS.
+    // D31
     private function end() as Void {
         if (unsaved) {
             save();
@@ -540,7 +521,7 @@ class BmsSession {
         changed = true;
     }
 
-    // Asking for the state the scan is in sends nothing, unless a confirmation failed since (R33's START).
+    // R33
     private function scan(on as Boolean) as Void {
         if (on != scanOn || scanFailed) {
             request(on);
@@ -548,7 +529,7 @@ class BmsSession {
         }
     }
 
-    // R32: each request waits 5 s for its confirmation; a request BleLink holds starts its wait at the registration.
+    // R32
     private function request(on as Boolean) as Void {
         scanOn = on;
         scanFailed = false;
@@ -557,7 +538,7 @@ class BmsSession {
         }
     }
 
-    // D35: one row per handle, with the latest signal and any reported name.
+    // D35
     private function sight(name as String or Null, rssi as Number, handle as Handle) as Void {
         changed = true;
         for (var i = 0; i < sightings.size(); i++) {
@@ -581,7 +562,7 @@ class BmsSession {
         sightings.add(new Sighting(name, rssi, handle, key));
     }
 
-    // D18: a name a scan reports replaces the saved BMS's name, in its place; no name keeps it.
+    // D18
     private function takeName(key as String, name as String or Null) as Void {
         if (name == null) {
             return;
@@ -593,8 +574,7 @@ class BmsSession {
         }
     }
 
-    // D43: each row's name in the order found: its latest reported name, else its saved name, else BMS <n> with the
-    // smallest n no saved BMS and no earlier nameless row has (D18, D29).
+    // D18, D29, and D43
     private function rowNames() as Array<String> {
         var saved = store.list();
         var taken = [] as Array<String>;

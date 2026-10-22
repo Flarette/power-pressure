@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-// Expected colors come from S1, not from the code under test.
+// Expected colors come from S1.
 (:test)
 module PaletteCases {
     const TIERS = [TIER_LIVE, TIER_FULL_COLOR, TIER_MUTED, TIER_GRAY] as Array<Tier>;
@@ -59,7 +59,7 @@ function paletteZoneIsRedBelow10Percent(logger as Logger) as Boolean {
     return PaletteCases.zoneRow(logger, [0, 9] as Array<Number>, [0xFF453A, 0x8C302B, 0x4A4A50] as Array<Number>);
 }
 
-// R11: Charging and Full share a row.
+// R11
 (:test)
 function paletteStateIsBlueForChargingAndFull(logger as Logger) as Boolean {
     var row = [0x40C8FF, 0x3B7D99, 0x6E6E74] as Array<Number>;
@@ -67,7 +67,7 @@ function paletteStateIsBlueForChargingAndFull(logger as Logger) as Boolean {
     return PaletteCases.stateRow(logger, "Full", STATE_FULL, row) && ok;
 }
 
-// R11 and R34: Empty mirrors Full, in the discharging row.
+// R11 and R34
 (:test)
 function paletteStateIsVioletForDischargingAndEmpty(logger as Logger) as Boolean {
     var row = [0xBF9BFF, 0x7D6CA3, 0x6E6E74] as Array<Number>;
@@ -81,7 +81,6 @@ function paletteStateIsBlueGrayForDisconnected(logger as Logger) as Boolean {
         [0x9AA7B4, 0x66707A, 0x6E6E74] as Array<Number>);
 }
 
-// The SoC, the watts, line 2, and the Details values.
 (:test)
 function paletteNumberIsWhiteMutedOrGray(logger as Logger) as Boolean {
     var expected = PaletteCases.byTier([0xFFFFFF, 0xA4A4AA, 0x6E6E74] as Array<Number>);

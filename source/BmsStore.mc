@@ -2,8 +2,7 @@ import Toybox.Application;
 import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 
-// The chosen BMSes for the app: Stored's reads, the handles, and every write (D6, D18, D29). App only, so the
-// glance never reaches a handle (D17).
+// The chosen BMSes for the app: Stored's reads, the handles, and every write (D6, D17, D18, D29).
 class BmsStore {
 
     // R39
@@ -18,7 +17,6 @@ class BmsStore {
         return Stored.list();
     }
 
-    // Null for anything but a ScanResult or, in mock and test builds, a String.
     function handle(key as String) as Handle or Null {
         var value = Storage.getValue(SCAN + key);
         if (value instanceof BluetoothLowEnergy.ScanResult || value instanceof String) {
@@ -34,9 +32,7 @@ class BmsStore {
         return at < 0 ? null : saved[at].key;
     }
 
-    // A BMS whose handle equals a saved one keeps its key and place and takes any reported name. A new one goes
-    // last, as it hasn't been used, under a counter key and, with no name, as BMS <n>; at a ninth, the least
-    // recently used goes first (R39, D18, D29). Only setCurrent reorders.
+    // Saves the BMS with this handle and returns its key (R39, D18, D29).
     function choose(name as String or Null, handle as Handle) as String {
         var saved = list();
         var at = indexOfHandle(saved, handle);
@@ -48,7 +44,6 @@ class BmsStore {
             }
             return bms.key;
         }
-        // Leaves room for the new BMS even when a stored list holds more than 8.
         while (saved.size() >= MAX_BMSES) {
             var dropped = saved[saved.size() - 1];
             saved = saved.slice(0, saved.size() - 1);
@@ -66,7 +61,6 @@ class BmsStore {
         return bms.key;
     }
 
-    // Keeps the BMS's place; an unknown key changes nothing.
     function rename(key as String, name as String) as Void {
         var saved = list();
         var at = Stored.indexOf(saved, key);
@@ -92,8 +86,7 @@ class BmsStore {
         return Stored.currentKey();
     }
 
-    // Writes last and moves the BMS to the front, as the most recently used (D6, D29); an unknown key changes
-    // nothing.
+    // D6 and D29
     function setCurrent(key as String) as Void {
         var saved = list();
         var at = Stored.indexOf(saved, key);
@@ -107,15 +100,13 @@ class BmsStore {
         Storage.setValue(Stored.LAST, key);
     }
 
-    // Deletes last when it names key, so last never outlives its BMS or passes to a new one.
     private function clearCurrent(key as String) as Void {
         if (key.equals(Storage.getValue(Stored.LAST))) {
             Storage.deleteValue(Stored.LAST);
         }
     }
 
-    // The index of the BMS whose saved handle equals handle, or -1. ScanResult.equals matched one battery across
-    // scans and restarts in probe v2 (R12).
+    // ScanResult.equals matched one battery across scans and restarts in probe v2 (R12).
     private function indexOfHandle(saved as Array<SavedBms>, handle as Handle) as Number {
         for (var i = 0; i < saved.size(); i++) {
             if (handle.equals(self.handle(saved[i].key))) {
@@ -125,7 +116,7 @@ class BmsStore {
         return -1;
     }
 
-    // D29: the smallest whole number no saved key uses.
+    // D29
     private function counterKey(saved as Array<SavedBms>) as String {
         var n = 1;
         while (Stored.indexOf(saved, n.toString()) >= 0) {
@@ -134,7 +125,7 @@ class BmsStore {
         return n.toString();
     }
 
-    // D18 and D29: BMS <n> with the smallest n no saved BMS is named, whatever its key.
+    // D18 and D29
     private function counterName(saved as Array<SavedBms>) as String {
         var n = 1;
         while (named(saved, "BMS " + n)) {
@@ -152,7 +143,7 @@ class BmsStore {
         return false;
     }
 
-    // bmses as D6's [key, name] pairs, most recently used first.
+    // D6
     private function write(saved as Array<SavedBms>) as Void {
         var pairs = [] as Array<Storage.ValueType>;
         for (var i = 0; i < saved.size(); i++) {

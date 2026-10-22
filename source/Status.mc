@@ -1,5 +1,4 @@
-// The session's connection status, which the pages show as the dot (R35, D39). App only: the glance never uses BLE
-// (R5).
+// The session's connection status, which the pages show as the dot (R35, D39).
 enum Status {
     STATUS_TRYING,  // orange: searching, connecting, or 2 replies in a row missed (D8)
     STATUS_LIVE,    // green: readings arrive

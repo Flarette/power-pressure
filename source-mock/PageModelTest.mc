@@ -2,7 +2,7 @@ import Toybox.Lang;
 import Toybox.Test;
 
 // The main page, Details, and list states of S3 and D28, on the battery of S2's worked example (CycleCases). Expected
-// text comes from S3 and S6, and colors are S1's values, not the code under test's.
+// text comes from S3 and S6, and colors from S1.
 (:test)
 module ModelCases {
     const NAME = "JBD-SP16S020-L8S";
@@ -237,7 +237,7 @@ function s3P1ShowsOnlyConnectingWithNoData(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, ModelCases.noDataPage(STATUS_TRYING), ModelCases.connecting());
 }
 
-// R4: the prior cycle is empty, so the time left exists only with the session's snapshot appended.
+// R4
 (:test)
 function s3P2ShowsALiveDischarge(logger as Logger) as Boolean {
     var model = ModelCases.livePage(STATUS_LIVE, ModelCases.readingA(), CycleCases.a());
@@ -307,7 +307,7 @@ function s3P6ShowsALiveDischargeInTheRedZone(logger as Logger) as Boolean {
     } as Dictionary<String, Object or Null>);
 }
 
-// R35: 2 replies missed; 10 min on, every value, the time left included, stays on the latest reading.
+// R35
 (:test)
 function s3P7ShowsTheFrozenReadingWhileTrying(logger as Logger) as Boolean {
     var a = CycleCases.a();
@@ -317,7 +317,7 @@ function s3P7ShowsTheFrozenReadingWhileTrying(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, model, expected);
 }
 
-// R35: a drop not back after 10 s of trying; 10 min on, every value stays on the latest reading.
+// R35
 (:test)
 function s3P8ShowsTheFrozenReadingWhenLost(logger as Logger) as Boolean {
     var a = CycleCases.a();
@@ -381,7 +381,7 @@ function s3P13ShowsAStoppedFullInGray(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, model, expected);
 }
 
-// R16 and R34: protection bit 1 with the discharge output off, at SoC 0 with no current.
+// R16 and R34
 (:test)
 function s3P14ShowsAProtectionAndTheOutputOffWhileLive(logger as Logger) as Boolean {
     var live = CycleCases.snapshot(CycleCases.at(0, 9, 0), 0, 0, 0, 2240);
@@ -419,7 +419,7 @@ function s3P16NamesTheBmsWithTwoChosen(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, model, expected);
 }
 
-// D36: X6 stops at 20:00, and the stopped word stands alone with no triangle, watts, or time left.
+// D36: X6 stops at 20:00.
 (:test)
 function pageShowsAStoppedDischargeAloneInGray(logger as Logger) as Boolean {
     var model = ModelCases.onePage(STATUS_LOST, null, null, [CycleCases.g()] as Array<Snapshot>,
@@ -429,7 +429,7 @@ function pageShowsAStoppedDischargeAloneInGray(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, model, expected);
 }
 
-// R34 and D32: X2 at exactly 12 h after L is still Empty, now stopped.
+// R34 and D32: exactly 12 h after L.
 (:test)
 function pageShowsAStoppedEmptyAloneInGray(logger as Logger) as Boolean {
     var model = ModelCases.onePage(STATUS_LOST, null, null, [CycleCases.l()] as Array<Snapshot>,
@@ -437,7 +437,7 @@ function pageShowsAStoppedEmptyAloneInGray(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, model, ModelCases.stopped(0, "Empty"));
 }
 
-// R17 and R27: X4 stops at 12 h, and Disconnected stays alone.
+// R17 and R27
 (:test)
 function pageShowsAStoppedDisconnectedAloneInGray(logger as Logger) as Boolean {
     var m = CycleCases.snapshot(CycleCases.at(0, 9, 0), 8000, 64, 20, 2650);
@@ -447,7 +447,7 @@ function pageShowsAStoppedDisconnectedAloneInGray(logger as Logger) as Boolean {
     return ModelCases.checkPage(logger, model, expected);
 }
 
-// D39: a page with no data still shows the connection as the red dot.
+// D39
 (:test)
 function pageShowsTheRedDotAloneWithNoDataWhenLost(logger as Logger) as Boolean {
     var expected = ModelCases.connecting();
@@ -455,7 +455,7 @@ function pageShowsTheRedDotAloneWithNoDataWhenLost(logger as Logger) as Boolean 
     return ModelCases.checkPage(logger, ModelCases.noDataPage(STATUS_LOST), expected);
 }
 
-// D39: STUCK adds R32's lines under Connecting...
+// D39 and R32
 (:test)
 function pageShowsBluetoothNotRespondingWithNoData(logger as Logger) as Boolean {
     var expected = ModelCases.connecting();
@@ -468,14 +468,14 @@ function pageShowsBluetoothNotRespondingWithNoData(logger as Logger) as Boolean 
     return ModelCases.checkPage(logger, ModelCases.noDataPage(STATUS_STUCK), expected);
 }
 
-// R38: nothing but Connecting..., so not the name either.
+// R38
 (:test)
 function pageHidesTheNameWithNoData(logger as Logger) as Boolean {
     var model = Pages.page(STATUS_TRYING, null, null, [] as Array<Snapshot>, CycleCases.MON, ModelCases.NAME);
     return ModelCases.checkPage(logger, model, ModelCases.connecting());
 }
 
-// R32: STUCK's lines replace the volts and amps under the frozen reading, 10 min on.
+// R32
 (:test)
 function pageShowsBluetoothNotRespondingUnderAReading(logger as Logger) as Boolean {
     var a = CycleCases.a();
@@ -490,7 +490,7 @@ function pageShowsBluetoothNotRespondingUnderAReading(logger as Logger) as Boole
     return ModelCases.checkPage(logger, model, expected);
 }
 
-// S3: a protection alert outranks STUCK's lines.
+// S3
 (:test)
 function pageShowsAProtectionOverBluetoothNotResponding(logger as Logger) as Boolean {
     var live = CycleCases.snapshot(CycleCases.at(0, 9, 0), 0, 0, 0, 2240);
@@ -502,7 +502,7 @@ function pageShowsAProtectionOverBluetoothNotResponding(logger as Logger) as Boo
     } as Dictionary<String, Object or Null>);
 }
 
-// D40: P14's reading with the protection bit cleared; the output off outranks STUCK's lines too.
+// D40
 (:test)
 function pageShowsAnOutputOffOverBluetoothNotResponding(logger as Logger) as Boolean {
     var live = CycleCases.snapshot(CycleCases.at(0, 9, 0), 0, 0, 0, 2240);
@@ -513,7 +513,7 @@ function pageShowsAnOutputOffOverBluetoothNotResponding(logger as Logger) as Boo
     } as Dictionary<String, Object or Null>);
 }
 
-// S3's protection labels, by the lowest set bit. Bit 12 is set in every case, so it names only its own.
+// S3: bit 12 is set in every case, so it names only its own.
 (:test)
 function pageNamesTheLowestSetProtectionBit(logger as Logger) as Boolean {
     var labels = ["Cell overvoltage", "Cell undervoltage", "Pack overvoltage", "Pack undervoltage", "Charge overheat",
@@ -535,7 +535,7 @@ function pageNamesTheLowestSetProtectionBit(logger as Logger) as Boolean {
     return ok;
 }
 
-// S3 and D28: with no protection bit, the switched-off output is the foot, in bold ALERT, and there's no action.
+// S3 and D28
 (:test)
 function pageShowsAnOutputOffAloneAsABoldAlert(logger as Logger) as Boolean {
     // [chargeOn, dischargeOn, foot]
@@ -560,7 +560,7 @@ function pageShowsAnOutputOffAloneAsABoldAlert(logger as Logger) as Boolean {
     return ok;
 }
 
-// D28: the session's snapshot counts whatever the status, so a lost session that the stored cycle lacks still shows.
+// D28
 (:test)
 function pageKeepsTheLiveSnapshotWithNoReading(logger as Logger) as Boolean {
     var a = CycleCases.a();
@@ -630,7 +630,7 @@ function s3E4ShowsABelowZeroTemperatureAndTheChargeOff(logger as Logger) as Bool
     return ModelCases.checkDetails(logger, model, expected);
 }
 
-// D41: with no sensors, the view leaves the temperatures out.
+// D41
 (:test)
 function detailsHaveNoTemperaturesWithNoSensors(logger as Logger) as Boolean {
     var model = DetailsCases.details(STATUS_LIVE, DetailsCases.reading(0, [] as Array<Number>, true));
@@ -639,7 +639,7 @@ function detailsHaveNoTemperaturesWithNoSensors(logger as Logger) as Boolean {
     return ModelCases.checkDetails(logger, model, expected);
 }
 
-// D39: the dot as on the main page, and no bottom lines, as Details has none.
+// D39
 (:test)
 function detailsShowTheRedDotAloneBeforeTheFirstReading(logger as Logger) as Boolean {
     var ok = ModelCases.checkDetails(logger, DetailsCases.details(STATUS_LOST, null),
@@ -655,7 +655,7 @@ function s3L1ShowsSearchingWithNoEntries(logger as Logger) as Boolean {
     } as Dictionary<String, Object or Null>);
 }
 
-// D35: strongest first, whatever the order they came in.
+// D35
 (:test)
 function s3L2ShowsTheStrongestFirstAndMarksTheCurrent(logger as Logger) as Boolean {
     var model = Pages.list([
@@ -677,4 +677,20 @@ function s3L3ShowsNoBmsFoundAfter10s(logger as Logger) as Boolean {
     return ListCases.checkList(logger, Pages.list([] as Array<[String, Number, Boolean]>, true), {
         "rows" => 0, "empty" => "No BMS found", "emptyColor" => ModelCases.WHITE, "empty2" => "Still searching"
     } as Dictionary<String, Object or Null>);
+}
+
+// D35
+(:test)
+function listKeepsEqualSignalsInTheirOrder(logger as Logger) as Boolean {
+    var model = Pages.list([
+        ["JBD-A", -60, false],
+        ["JBD-B", -60, false],
+        ["JBD-C", -50, true]
+    ] as Array<[String, Number, Boolean]>, false);
+    if (!CycleCases.equal(logger, model.rows.size(), 3)) {
+        return false;
+    }
+    var ok = ListCases.checkRow(logger, model.rows[0], "JBD-C", "-50 dBm · current", true);
+    ok = ListCases.checkRow(logger, model.rows[1], "JBD-A", "-60 dBm", false) && ok;
+    return ListCases.checkRow(logger, model.rows[2], "JBD-B", "-60 dBm", false) && ok;
 }

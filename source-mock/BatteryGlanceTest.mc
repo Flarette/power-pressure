@@ -100,7 +100,7 @@ function glanceDrawsG1AtTheShrunkenMockupsPositions(logger as Logger) as Boolean
     ] as Array<String>));
 }
 
-// D48: the empty text takes the line's place, from the bar's x, under the title or alone.
+// D48
 (:test)
 function glanceDrawsTheEmptyTextInTheLinesPlace(logger as Logger) as Boolean {
     var dc = GlanceDrawCases.dc();
@@ -116,8 +116,7 @@ function glanceDrawsTheEmptyTextInTheLinesPlace(logger as Logger) as Boolean {
     ] as Array<String>)) && ok;
 }
 
-// S4's G1 to G8 from mock scenarios 23 to 30: what Storage holds reaches the screen, in the title, SoC, rate, line or
-// empty text, and age, in that order.
+// S4's G1 to G8 from mock scenarios 23 to 30.
 (:test)
 function glanceDrawsEachS4StateFromStorage(logger as Logger) as Boolean {
     var expected = [
@@ -196,8 +195,7 @@ class CharacterMeasure {
     }
 }
 
-// D50 in 70 px, the space the Venu 3 leaves the rate: a rate that fits stays; a wider one drops its decimal; one still
-// wider is cut with "...", as Format.ellipsize cuts.
+// D50 in 70 px, the space the Venu 3 leaves the rate.
 (:test)
 function glanceRateDropsItsDecimalThenCuts(logger as Logger) as Boolean {
     var measure = new CharacterMeasure().method(:widthOf) as Method(text as String) as Number;
@@ -208,4 +206,21 @@ function glanceRateDropsItsDecimalThenCuts(logger as Logger) as Boolean {
     ok = CycleCases.equal(logger, GlanceLayout.fitRate("+100.6%/h", 70, measure), "+100%/h") && ok;
     ok = CycleCases.equal(logger, GlanceLayout.fitRate("-100.6%/h", 70, measure), "-100%/h") && ok;
     return CycleCases.equal(logger, GlanceLayout.fitRate("+1000.0%/h", 70, measure), "+100...") && ok;
+}
+
+// With no triangle, the line starts where the triangle would: S4's G4 at mock scenario 26.
+(:test)
+function glanceStartsALineWithNoTriangleAtTheTrianglesX(logger as Logger) as Boolean {
+    var glance = GlanceDrawCases.scenario(logger, 26, GlanceDrawCases.dc());
+    if (glance == null) {
+        return false;
+    }
+    return CycleCases.equal(logger, GlanceDrawCases.joined(glance.calls), GlanceDrawCases.joined([
+        "JBD-SP16S020-L8S at 7,34 size 18 semibold #9A9AA0",
+        "bar at 7 width 162 #242428",
+        "bar at 7 width 162 #2C6A45",
+        "100% at 180,72 size 26 semibold #A4A4AA",
+        "Full at 7,116 size 19 #3B7D99",
+        "Updated 8 h ago at 7,150 size 17 #9A9AA0"
+    ] as Array<String>));
 }

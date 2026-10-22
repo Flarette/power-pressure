@@ -16,13 +16,12 @@ SIM_APPS = $$TMPDIR/com.garmin.connectiq/GARMIN/APPS
 # The simulator files settings and Storage under the first prg name it ran for the app id:
 # POWER-PRESSURE* for the builds here; the pattern also matches a name without the hyphen.
 SIM_STORAGE = "$(SIM_APPS)"/SETTINGS/POWER*PRESSURE*.SET "$(SIM_APPS)"/DATA/POWER*PRESSURE*.*
-# One simulator serves every checkout, so whatever drives it holds this lock; lockf waits up to 15 min,
-# then fails. Recipes under the lock pass SIM_LOCKED=1, and the targets that lock check it.
+# One simulator serves every checkout, so whatever drives it holds this lock. Recipes under the lock pass
+# SIM_LOCKED=1, and the targets that lock check it.
 SIM_LOCK := /tmp/power-pressure-sim.lock
 LOCK_SIM := /usr/bin/lockf -k -t 900 $(SIM_LOCK) $(MAKE) --no-print-directory SIM_LOCKED=1
 WAIT ?= 5
-# The mock scenarios that SCENARIO numbers from 0, in the order of resources-mock/jsonData.xml and MockScenario.load:
-# S3's main pages, Details pages, and BMS lists, then S4's glances, which the app seeds into Storage when it starts.
+# The mock scenarios that SCENARIO numbers from 0, in the order of resources-mock/jsonData.xml and MockScenario.load.
 SCENARIOS := P1 P2 P3 P4 P5 P6 P7 P8 P9 P10 P11 P12 P13 P14 P15 P16 E1 E2 E3 E4 L1 L2 L3 G1 G2 G3 G4 G5 G6 G7 G8
 
 # $(1) jungles, $(2) output, $(3) extra flags, $(4) a shell command to run first, such as a umask.

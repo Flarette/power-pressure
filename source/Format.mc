@@ -1,9 +1,8 @@
 import Toybox.Lang;
 import Toybox.Math;
 
-// The screen text for numbers and times (S6, D11, D26, D27). The glance formats its lines too, and the complication's
-// background service its SoC, so this is (:glance, :background).
-// Inputs are the BMS's integer units and UTC seconds (D2); English only, in code (D5).
+// The screen text for numbers and times (S6, D11, D26, D27). Inputs are the BMS's integer units and UTC seconds (D2);
+// English only, in code (D5).
 (:glance, :background)
 module Format {
 
@@ -15,7 +14,7 @@ module Format {
         return "Full in " + duration(seconds);
     }
 
-    // D11: rounded down.
+    // D11
     function age(seconds as Number) as String {
         if (seconds < 60) {
             return "just now";
@@ -33,20 +32,19 @@ module Format {
         return watts + " W";
     }
 
-    // Volts and amps from 10 mV and 10 mA, two decimals each; the amps carry no sign.
+    // Volts and amps from 10 mV and 10 mA.
     function voltsAmps(voltage as Number, current as Number) as String {
         return hundredths(voltage) + " V · " + hundredths(current.abs()) + " A";
     }
 
-    // D27: one decimal, half away from zero, as the magnitude is rounded; the input's sign unless it reads 0.0.
+    // D27
     function rate(percentPerHour as Float) as String {
         var tenths = Math.round(percentPerHour.abs() * 10).toNumber();
         var sign = tenths == 0 ? "" : percentPerHour < 0 ? "-" : "+";
         return sign + tenths / 10 + "." + tenths % 10 + "%/h";
     }
 
-    // D1 and D27: text that fits in width as it is, or the longest start of it that fits with "..." after it, or
-    // "..." alone, even when the dots are wider than width.
+    // D1 and D27
     function ellipsize(text as String, width as Number, measure as Method(text as String) as Number) as String {
         if (measure.invoke(text) <= width) {
             return text;
@@ -60,7 +58,7 @@ module Format {
         return "...";
     }
 
-    // Tenths of a degree (D34), one decimal each, in sensor order.
+    // From tenths of a degree (D34).
     function temperatures(tenths as Array<Number>) as String {
         var text = "";
         for (var i = 0; i < tenths.size(); i++) {
@@ -69,12 +67,12 @@ module Format {
         return text + " °C";
     }
 
-    // From 10 mAh, each to the nearest 0.1 Ah.
+    // From 10 mAh.
     function capacity(remaining as Number, nominal as Number) as String {
         return tenth(nearest(remaining, 10)) + " / " + tenth(nearest(nominal, 10)) + " Ah";
     }
 
-    // D34: bit 0 is cell 1, cells 1 to 32. S6: a bit from the cell count on doesn't count.
+    // D34 and S6
     function balancing(bits as Number, cells as Number) as String {
         var text = "";
         for (var i = 0; i < cells && i < 32; i++) {
@@ -100,8 +98,7 @@ module Format {
 
     // The helpers below are public only because Monkey C modules can't hold private functions.
 
-    // D26: under 24 h, to the nearest minute and at least 1 min; from 24 h, to the nearest hour. Whether the time
-    // reaches 24 h is decided after the minute rounding, so 23 h 59 min 30 s reads 1 d.
+    // D26
     function duration(seconds as Number) as String {
         var minutes = nearest(seconds, 60);
         if (minutes < 1) {

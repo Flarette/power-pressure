@@ -15,7 +15,7 @@ module ViewCases {
     }
 }
 
-// D43: a tap refers to the rows the last draw showed. Slot 0 is the first row's rectangle, from (62, 120).
+// D43: slot 0 is the first row's rectangle, from (62, 120).
 (:test)
 function listViewTapsTheRowsItDrewUntilItDrawsAgain(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -43,7 +43,7 @@ function listViewTapsTheRowsItDrewUntilItDrawsAgain(logger as Logger) as Boolean
     }
 }
 
-// R14: a swipe up or down on either page switches to the other one.
+// R14
 (:test)
 function batteryDelegateSwipesSwitchPagesEitherWay(logger as Logger) as Boolean {
     var run = new SessionRun(true);
@@ -90,9 +90,7 @@ class FakeNavigator {
     }
 }
 
-// R28 and D43: leaving the screen and coming back drops the session's rows, so a tap on the rows drawn before, or a
-// choice of one, is ignored and the list stays until a draw shows the rows found again. The first launch opens on the
-// list.
+// R28 and D43. The first launch opens on the list.
 (:test)
 function appIgnoresATapOnRowsDrawnBeforeLeavingTheScreen(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -123,4 +121,15 @@ function appIgnoresATapOnRowsDrawnBeforeLeavingTheScreen(logger as Logger) as Bo
         app.onStop(null);
         box.restore();
     }
+}
+
+(:test)
+function batteryDelegateBackLeavesDetailsForTheMainPage(logger as Logger) as Boolean {
+    var run = new SessionRun(true);
+    var view = new BatteryView(run.session, run.store, run.clock);
+    var delegate = new BatteryDelegate(Application.getApp() as PowerPressureApp, view);
+    var ok = CycleCases.equal(logger, delegate.onBack(), false);
+    view.show(1);
+    ok = CycleCases.equal(logger, delegate.onBack(), true) && ok;
+    return CycleCases.equal(logger, view.details(), false) && ok;
 }

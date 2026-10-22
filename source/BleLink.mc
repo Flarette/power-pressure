@@ -3,7 +3,7 @@ import Toybox.Lang;
 import Toybox.System;
 
 // The Link on the watch. It registers one profile, FF00 with FF01 and its CCCD and FF02, once, and
-// holds scan and connect requests until the registration succeeds. It pairs at most one device.
+// holds scan and connect requests until the registration succeeds.
 // A BLE call that throws is reported to failed(); the session's timeouts recover from it.
 (:live)
 class BleLink extends BluetoothLowEnergy.BleDelegate {
@@ -14,11 +14,9 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
     private var listener as LinkListener;
     private var registered as Boolean = false;
     private var scanWanted as Boolean = false;
-    // A connect that waits for the registration.
     private var held as BluetoothLowEnergy.ScanResult or Null;
-    // The device pairDevice returned; callbacks for any other device are ignored (D21).
+    // The device pairDevice returned (D21).
     private var device as BluetoothLowEnergy.Device or Null;
-    // Cleared by unpair, so GATT callbacks from a released device are ignored.
     private var connected as Boolean = false;
 
     function initialize() {
@@ -169,7 +167,7 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
-    // One advertisement: reported while a scan is wanted, when R13 keeps it.
+    // R13
     private function report(result as BluetoothLowEnergy.ScanResult) as Void {
         if (!scanWanted) {
             return;
@@ -190,7 +188,6 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
         return false;
     }
 
-    // Whether device is the object pairDevice returned; false while nothing is paired.
     private function owns(device as BluetoothLowEnergy.Device) as Boolean {
         return self.device != null && device.equals(self.device);
     }

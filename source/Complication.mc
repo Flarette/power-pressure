@@ -2,8 +2,7 @@ import Toybox.Lang;
 // Not imported: its class Complication would hide this module's name.
 using Toybox.Complications;
 
-// The SoC that watch faces show (R40, D33): complication 0 of resources/complications. The app publishes it with every
-// reading and the background service every 15 min, so everything here is (:background).
+// The SoC that watch faces show (R40, D33): complication 0 of resources/complications.
 (:background)
 module Complication {
 
@@ -16,7 +15,7 @@ module Complication {
         if (name == null) {
             return null;
         }
-        // R40: from 12 h after the last snapshot, no value rather than the glance's gray one.
+        // R40
         var estimate = Cycle.estimate(cycle, now);
         return estimate == null || estimate.stopped ? null : Format.percent(estimate.soc);
     }

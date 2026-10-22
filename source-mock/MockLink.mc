@@ -6,9 +6,7 @@ import Toybox.Timer;
 import Toybox.WatchUi;
 
 // The mock build's Link (D4). It replays the scenario that the mockScenario property picks from
-// resources-mock/scenarios: the BMSes, with the chosen ones and their snapshots seeded into Storage before the app
-// starts, the frames the connected BMS answers with, what it does once they run out, and any delays that differ from
-// the defaults.
+// resources-mock/scenarios.
 
 // One BMS of a scenario. In the file: name, a String or null; handle, a String that stands in for its ScanResult
 // (R12); chosen; rssi, absent for a BMS out of range, which never advertises; and, for a chosen BMS, cycle: its
@@ -66,7 +64,6 @@ class MockBms {
         return bms;
     }
 
-    // Through Snapshot.fromArray, which rejects a nominal capacity of 0 or less (D25).
     static function snapshotOf(value as Object or Null) as Snapshot or Null {
         if (!(value instanceof Array) || value.size() != 6) {
             return null;
@@ -118,7 +115,6 @@ class MockScenario {
         }
     }
 
-    // The mockScenario property, or 0 when it names no scenario.
     static function picked() as Number {
         var value = Properties.getValue("mockScenario");
         return value instanceof Number && value >= 0 && value < COUNT ? value : 0;
@@ -139,8 +135,8 @@ class MockScenario {
         return parse(WatchUi.loadResource(ids[index]));
     }
 
-    // Null for anything but the shape above, so a typo fails the scenario test rather than a run: an unknown key, a
-    // handle used twice, or a frame that Jbd.decodeBasic rejects.
+    // Null for anything but the shape above: an unknown key, a handle used twice, or a frame that Jbd.decodeBasic
+    // rejects.
     static function parse(value as Object or Null) as MockScenario or Null {
         if (!(value instanceof Dictionary) || !only(value, ["bmses", "frames", "then", "delays"] as Array<String>)) {
             return null;
@@ -192,9 +188,7 @@ class MockScenario {
         return scenario;
     }
 
-    // Writes the chosen BMSes and their cycles through BmsStore, in the file's order, and makes the first current, so
-    // last names the first entry of bmses. A Storage that holds a chosen BMS already keeps it, so a relaunch keeps what
-    // the app saved. launch is UTC s (D3).
+    // launch is UTC s (D3).
     function seed(store as BmsStore, launch as Number) as Void {
         if (store.list().size() > 0) {
             return;
@@ -238,7 +232,7 @@ class MockScenario {
         return -1;
     }
 
-    // Whether every key of value is one of keys. MockBms.parse uses it too.
+    // Whether every key of value is one of keys.
     static function only(value as Dictionary, keys as Array<String>) as Boolean {
         var present = value.keys();
         for (var i = 0; i < present.size(); i++) {
@@ -258,7 +252,6 @@ class MockScenario {
         return -1;
     }
 
-    // Upper-case hex digits in pairs; null for anything else.
     private static function bytes(hex as String) as ByteArray or Null {
         var chars = hex.toCharArray();
         if (chars.size() % 2 != 0) {
@@ -290,7 +283,6 @@ class MockLink {
     // Timer.start's shortest wait.
     static const MIN_WAIT_MS = 50;
 
-    // Event kinds.
     static const REGISTERED = 0;
     static const SCAN_STATE = 1;  // argument 1 for scanning, 0 for off
     static const FOUND = 2;       // argument: the BMS
@@ -303,20 +295,16 @@ class MockLink {
     private var listener as LinkListener;
     private var timer as Timer.Timer or Null;
     private var origin as Number;
-    // ms since initialize, as an untimed replay has reached it.
     private var now as Number = 0;
     // [due ms, kind, argument], by due time; events due together keep the order they were scheduled in.
     private var events as Array<[Number, Number, Number]> = [] as Array<[Number, Number, Number]>;
     private var registered as Boolean = false;
     private var scanWanted as Boolean = false;
-    // A connect that waits for the registration.
     private var held as Handle or Null;
     // The paired BMS, or -1.
     private var paired as Number = -1;
     private var connected as Boolean = false;
-    // BMSes whose connection dropped: out of range for the rest of the run.
     private var gone as Array<Boolean> = [] as Array<Boolean>;
-    // Requests answered from the frames so far.
     private var answered as Number = 0;
 
     function initialize(scenario as MockScenario, timed as Boolean) {
@@ -402,7 +390,7 @@ class MockLink {
 
     private function deliver(kind as Number, argument as Number) as Void {
         if (kind == REGISTERED) {
-            // BleLink's order: the held scan and connect start before the listener hears (WP13).
+            // BleLink's order: the held scan and connect start before the listener hears.
             registered = true;
             if (scanWanted) {
                 setScanState(true);
@@ -432,12 +420,11 @@ class MockLink {
             listener.onReady();
         } else if (kind == REPLY) {
             var frame = scenario.frames[argument];
-            // A listener that releases the BMS mid-frame gets no more of it.
             for (var at = 0; at < frame.size() && connected; at += CHUNK) {
                 listener.onChunk(frame.slice(at, at + CHUNK < frame.size() ? at + CHUNK : frame.size()));
             }
         } else if (kind == DROPPED) {
-            // The pairing stays, as BleLink keeps it (R29), but this BMS never comes back.
+            // The pairing stays, as BleLink keeps it (R29).
             connected = false;
             gone[argument] = true;
             cancel([CONNECTED, READY, REPLY, DROPPED] as Array<Number>);
@@ -445,7 +432,7 @@ class MockLink {
         }
     }
 
-    // A scan-state change, confirmed after the scan delay; a scan whose change is never confirmed finds nothing.
+    // A scan-state change, confirmed after the scan delay.
     private function setScanState(on as Boolean) as Void {
         cancel([FOUND] as Array<Number>);
         var delay = scenario.delay("scan");
@@ -566,7 +553,7 @@ class MockSilentListener {
     }
 }
 
-// The mock build's link factory: the picked scenario, seeded into Storage first, with times counted back from now.
+// The mock build's link factory: the picked scenario, seeded into Storage first.
 (:mock)
 function makeLink() as Link {
     var index = MockScenario.picked();

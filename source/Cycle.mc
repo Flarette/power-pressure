@@ -1,9 +1,7 @@
 import Toybox.Lang;
 import Toybox.Math;
 
-// Snapshots, the cycles they form, and the estimates projected from a cycle. The glance and the complication's
-// background service read all of it, so everything here is (:glance, :background). Times are UTC seconds, passed in
-// (D3).
+// Snapshots, the cycles they form, and the estimates projected from a cycle. Times are UTC seconds, passed in (D3).
 
 // The values are stored in cycle-<key> (D6): keep the members in this order, and add new ones last.
 (:glance, :background)
@@ -61,7 +59,6 @@ class Snapshot {
             }
         }
         var fields = value as Array<Number>;
-        // The estimate divides by the nominal capacity; State members run from their first value to their last.
         if (fields[2] <= 0 || fields[6] < STATE_DISCHARGING || fields[6] > STATE_EMPTY) {
             return null;
         }
@@ -72,12 +69,12 @@ class Snapshot {
 // What a cycle projects at one time.
 (:glance, :background)
 class Estimate {
-    var soc as Number;                 // displayed: 99 or more reads 100
+    var soc as Number;                 // displayed (R25)
     var state as State;
-    var watts as Number or Null;       // null for Full, Empty, Disconnected, and stopped
-    var timeLeft as Number or Null;    // s to empty or full; null as for watts
-    var ratePerHour as Float or Null;  // % of nominal per hour, signed; null as for watts (R24)
-    var stopped as Boolean;            // from 12 h after the last snapshot (R17, D32)
+    var watts as Number or Null;
+    var timeLeft as Number or Null;    // s to empty or full
+    var ratePerHour as Float or Null;  // % of nominal per hour, signed (R24)
+    var stopped as Boolean;            // R17 and D32
     var last as Snapshot;
 
     function initialize(soc as Number, state as State, watts as Number or Null, timeLeft as Number or Null,
@@ -97,13 +94,13 @@ module Cycle {
 
     // R3: ±0.5 A, in 10 mA.
     const DEAD_BAND = 50;
-    // R18: the SoC from which a battery that isn't discharging is Full; R25: the displayed SoC that reads 100.
+    // R18 and R25
     const FULL_SOC = 99;
-    // R9: a longer gap starts a new cycle. R17 and D32: an estimate stops this long after its snapshot.
+    // R9, R17, and D32
     const CAP = 12 * 3600;
-    // R9: colors are full this long after the snapshot.
+    // R9
     const FRESH = 3600;
-    // D12: a shorter cycle projects at the last snapshot's mean current.
+    // D12
     const MIN_SPAN = 600;
     // D14
     const MAX_SNAPSHOTS = 32;
@@ -112,7 +109,7 @@ module Cycle {
         if (meanCurrent > DEAD_BAND) {
             return soc >= FULL_SOC ? STATE_FULL : STATE_CHARGING;
         }
-        // R34: 0% while not charging is Empty, even with a discharging current.
+        // R34
         if (soc <= 0) {
             return STATE_EMPTY;
         }
@@ -129,7 +126,7 @@ module Cycle {
         }
         var kept = cycle.slice(0, null);
         if (kept.size() >= MAX_SNAPSHOTS) {
-            // The oldest stays, as the rate's span starts there.
+            // D14
             kept = ([cycle[0]] as Array<Snapshot>).addAll(cycle.slice(cycle.size() - MAX_SNAPSHOTS + 2, null));
         }
         kept.add(snapshot);
@@ -143,20 +140,18 @@ module Cycle {
         var span = last.time - first.time;
         if (span >= MIN_SPAN) {
             var slope = (last.remaining - first.remaining) * 3600.0 / span;
-            // A slope inside the dead band, or one against the state, falls back.
+            // D22
             var fallsBack = slope.abs() < DEAD_BAND || (last.state == STATE_DISCHARGING && slope > 0)
                 || (last.state == STATE_CHARGING && slope < 0);
             if (!fallsBack) {
                 return slope;
             }
         }
-        // stateOf keeps this below -50 while discharging and above +50 while charging, but a stored snapshot
-        // can disagree (D25).
+        // D25
         return last.current.toFloat();
     }
 
-    // Null for an empty cycle or a nominal capacity of 0 or less, as the projection divides by it (D25).
-    // The projection runs for 12 h at most, and from exactly 12 h it has stopped where it was (R17, D32).
+    // Null for an empty cycle or a nominal capacity of 0 or less (R17, D25, D32).
     function estimate(cycle as Array<Snapshot>, now as Number) as Estimate or Null {
         if (cycle.size() == 0) {
             return null;
@@ -171,14 +166,12 @@ module Cycle {
             elapsed = CAP;
         }
         var state = last.state;
-        // Full, Empty, and Disconnected project flat, and so does a rate of 0 or one against the state, which only
-        // a stored snapshot whose state disagrees with its current leaves (D25).
+        // D25
         var flow = rate(cycle);
         if ((state == STATE_DISCHARGING && flow < 0) || (state == STATE_CHARGING && flow > 0)) {
-            // Whole seconds from the snapshot to empty or to the nominal capacity, as the time left counts them.
             var target = state == STATE_DISCHARGING ? 0 : last.nominal;
             var toEnd = Math.round((target - last.remaining) * 3600.0 / flow).toNumber();
-            // R21 and R34: a projection that reached its end shows Empty or Full from then on.
+            // R21 and R34
             if (elapsed >= toEnd) {
                 return state == STATE_DISCHARGING
                     ? new Estimate(0, STATE_EMPTY, null, null, null, stopped, last)
@@ -194,7 +187,7 @@ module Cycle {
         return new Estimate(shown(last.soc), state, null, null, null, stopped, last);
     }
 
-    // D23: gray once the estimate has stopped, whatever its state; otherwise by the snapshot's age.
+    // D23
     function tierOf(estimate as Estimate, now as Number) as Tier {
         if (estimate.stopped) {
             return TIER_GRAY;
@@ -212,13 +205,13 @@ module Cycle {
         if (snapshot.time - last.time > CAP || snapshot.state != last.state) {
             return true;
         }
-        // D13: the tolerance is 1% of the nominal capacity, compared at 100 times so it isn't rounded.
+        // D13
         var rise = (snapshot.remaining - last.remaining) * 100;
         return (snapshot.state == STATE_DISCHARGING && rise > snapshot.nominal)
             || (snapshot.state == STATE_CHARGING && -rise > snapshot.nominal);
     }
 
-    // The displayed SoC: rounded, from 0 to 100, and 100 from 99 on (R25).
+    // The displayed SoC (R25).
     function shown(soc as Numeric) as Number {
         var rounded = Math.round(soc).toNumber();
         if (rounded >= FULL_SOC) {

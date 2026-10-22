@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Test;
 
-// Expected strings come from S6, D11, D26, and D27, not from the code under test.
+// Expected strings come from S6, D11, D26, and D27.
 (:test)
 module FormatCases {
     function same(logger as Logger, label as String, actual as String, expected as String) as Boolean {
@@ -34,7 +34,7 @@ class FakeWidth {
     }
 }
 
-// D26: a floor of 1 min.
+// D26
 (:test)
 function durationsReadAtLeast1Min(logger as Logger) as Boolean {
     var ok = FormatCases.durations(logger, "0 s", 0, "1 min");
@@ -42,7 +42,7 @@ function durationsReadAtLeast1Min(logger as Logger) as Boolean {
     return FormatCases.durations(logger, "30 s", 30, "1 min") && ok;
 }
 
-// D26: under 24 h, rounded to the nearest minute; a rounding that reaches the next unit moves to it.
+// D26
 (:test)
 function durationsRoundToTheNearestMinuteUnder24h(logger as Logger) as Boolean {
     var ok = FormatCases.durations(logger, "89 s", 89, "1 min");
@@ -53,7 +53,7 @@ function durationsRoundToTheNearestMinuteUnder24h(logger as Logger) as Boolean {
     return FormatCases.durations(logger, "23 h 59 min 30 s", 23 * 3600 + 59 * 60 + 30, "1 d") && ok;
 }
 
-// D26: from 24 h, rounded to the nearest hour.
+// D26
 (:test)
 function durationsRoundToTheNearestHourFrom24h(logger as Logger) as Boolean {
     var ok = FormatCases.durations(logger, "2 d 3 h 29 min", 51 * 3600 + 29 * 60, "2 d 3 h");
@@ -81,7 +81,7 @@ function timeLeftShowsHoursAndMinutesUnder24h(logger as Logger) as Boolean {
     return FormatCases.same(logger, "23 h 59 min", Format.timeLeft(23 * 3600 + 59 * 60), "23 h 59 min left") && ok;
 }
 
-// D26: the minutes are rounded into the hours from 24 h on.
+// D26
 (:test)
 function timeLeftShowsDaysAndHoursFrom24h(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "24 h", Format.timeLeft(24 * 3600), "1 d left");
@@ -111,7 +111,7 @@ function ageReadsJustNowUnder1Min(logger as Logger) as Boolean {
     return FormatCases.same(logger, "59 s", Format.age(59), "just now") && ok;
 }
 
-// D11: rounded down.
+// D11
 (:test)
 function ageRoundsMinutesHoursAndDaysDown(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "60 s", Format.age(60), "1 min ago");
@@ -131,7 +131,7 @@ function wattsEndInW(logger as Logger) as Boolean {
     return FormatCases.same(logger, "1234", Format.watts(1234), "1234 W") && ok;
 }
 
-// S6: two decimals, amps without a sign; the inputs are in 10 mV and 10 mA (D2).
+// S6 and D2
 (:test)
 function voltsAmpsShowTwoDecimalsAndAmpsWithoutASign(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "discharging", Format.voltsAmps(2608, -754), "26.08 V · 7.54 A");
@@ -141,7 +141,7 @@ function voltsAmpsShowTwoDecimalsAndAmpsWithoutASign(logger as Logger) as Boolea
     return FormatCases.same(logger, "large", Format.voltsAmps(2740, 2000), "27.40 V · 20.00 A") && ok;
 }
 
-// S6: one decimal and a sign.
+// S6
 (:test)
 function rateShowsOneDecimalAndASign(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "-6.0", Format.rate(-6.0), "-6.0%/h");
@@ -183,7 +183,7 @@ function ellipsizeKeepsTextThatFits(logger as Logger) as Boolean {
         "JBD-SP16S020") && ok;
 }
 
-// D1: the longest start of the name that fits with "..." after it.
+// D1
 (:test)
 function ellipsizeCutsTheNameToFitWithDots(logger as Logger) as Boolean {
     var name = "JBD-SP16S020-L8S";
@@ -194,7 +194,7 @@ function ellipsizeCutsTheNameToFitWithDots(logger as Logger) as Boolean {
     return FormatCases.same(logger, "40 px", Format.ellipsize(name, 40, FormatCases.measure()), "J...") && ok;
 }
 
-// D27: even when the dots are wider than the space; they measure 30 px here.
+// D27: the dots measure 30 px here.
 (:test)
 function ellipsizeGivesDotsAloneWhenNothingElseFits(logger as Logger) as Boolean {
     var name = "JBD-SP16S020-L8S";
@@ -204,7 +204,7 @@ function ellipsizeGivesDotsAloneWhenNothingElseFits(logger as Logger) as Boolean
     return FormatCases.same(logger, "0 px", Format.ellipsize(name, 0, FormatCases.measure()), "...") && ok;
 }
 
-// S6: one decimal, joined by " · ", then " °C"; the inputs are in tenths of a degree (D34).
+// S6 and D34
 (:test)
 function temperaturesShowOneDecimalJoinedByDots(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "one", Format.temperatures([357] as Array<Number>), "35.7 °C");
@@ -213,7 +213,7 @@ function temperaturesShowOneDecimalJoinedByDots(logger as Logger) as Boolean {
     return FormatCases.same(logger, "zero", Format.temperatures([0, 250] as Array<Number>), "0.0 · 25.0 °C") && ok;
 }
 
-// S6: below zero, -5.2; the sign stays when the whole degrees are 0.
+// S6
 (:test)
 function temperaturesKeepTheSignBelowZero(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "-5.2", Format.temperatures([-52] as Array<Number>), "-5.2 °C");
@@ -222,14 +222,14 @@ function temperaturesKeepTheSignBelowZero(logger as Logger) as Boolean {
         "35.7 · -5.2 · -0.5 °C") && ok;
 }
 
-// S6: one decimal; the inputs are in 10 mAh (D2).
+// S6 and D2
 (:test)
 function capacityShowsAmpHoursWithOneDecimal(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "100.4 / 140.0", Format.capacity(10040, 14000), "100.4 / 140.0 Ah");
     return FormatCases.same(logger, "0.0 / 140.0", Format.capacity(0, 14000), "0.0 / 140.0 Ah") && ok;
 }
 
-// The hundredths round to the nearest tenth, half up, as rate rounds (D27).
+// D27
 (:test)
 function capacityRoundsToTheNearestTenth(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "100.44", Format.capacity(10044, 14000), "100.4 / 140.0 Ah");
@@ -251,7 +251,7 @@ function balancingNamesTheCellsOfTheSetBits(logger as Logger) as Boolean {
     return FormatCases.same(logger, "cell 32", Format.balancing(1 << 31, 32), "Cells 32") && ok;
 }
 
-// S6: only bits below the cell count count; D34 numbers cells 1 to 32.
+// S6 and D34
 (:test)
 function balancingIgnoresBitsFromTheCellCountOn(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "bit 16 of 16", Format.balancing(1 << 16, 16), "Off");
@@ -279,4 +279,10 @@ function percentEndsInAPercentSign(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "0", Format.percent(0), "0%");
     ok = FormatCases.same(logger, "8", Format.percent(8), "8%") && ok;
     return FormatCases.same(logger, "100", Format.percent(100), "100%") && ok;
+}
+
+// R25
+(:test)
+function percentShowsTheSocAsGiven(logger as Logger) as Boolean {
+    return FormatCases.same(logger, "99", Format.percent(99), "99%");
 }

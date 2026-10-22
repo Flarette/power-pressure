@@ -48,7 +48,7 @@ function s4G3ShowsACharge20MinOn(logger as Logger) as Boolean {
     } as Dictionary<String, Object or Null>);
 }
 
-// R21 and R24: no rate for Full.
+// R21 and R24
 (:test)
 function s4G4ShowsAProjectedFullMuted(logger as Logger) as Boolean {
     var model = GlanceCases.glance(CycleCases.cycleAfter(5), CycleCases.at(1, 20, 0));
@@ -60,7 +60,7 @@ function s4G4ShowsAProjectedFullMuted(logger as Logger) as Boolean {
     } as Dictionary<String, Object or Null>);
 }
 
-// R24 and R34: no rate for Empty; a bar of 0 draws the track only.
+// R24 and R34
 (:test)
 function s4G5ShowsAProjectedEmptyMuted(logger as Logger) as Boolean {
     var model = GlanceCases.glance([CycleCases.l()] as Array<Snapshot>, CycleCases.at(0, 23, 0));
@@ -103,7 +103,7 @@ function s4G8ShowsNoDataYetForAChosenBmsWithNoSnapshot(logger as Logger) as Bool
     } as Dictionary<String, Object or Null>);
 }
 
-// R34 and D32: X2 at exactly 12 h after L is still Empty, now stopped.
+// R34 and D32: exactly 12 h after L.
 (:test)
 function glanceShowsAStoppedEmptyInGray(logger as Logger) as Boolean {
     var model = GlanceCases.glance([CycleCases.l()] as Array<Snapshot>, CycleCases.at(1, 8, 0));
@@ -115,7 +115,7 @@ function glanceShowsAStoppedEmptyInGray(logger as Logger) as Boolean {
     } as Dictionary<String, Object or Null>);
 }
 
-// R17 and R24: X4 stops at 12 h; its word takes the line, with no rate.
+// R17 and R24
 (:test)
 function glanceShowsAStoppedDisconnectedAsItsWordInGray(logger as Logger) as Boolean {
     var m = CycleCases.snapshot(CycleCases.at(0, 9, 0), 8000, 64, 20, 2650);
@@ -128,7 +128,7 @@ function glanceShowsAStoppedDisconnectedAsItsWordInGray(logger as Logger) as Boo
     } as Dictionary<String, Object or Null>);
 }
 
-// R17 and R24: X6 stops at 20:00; the word takes the time left's line, with no triangle and no rate.
+// R17 and R24: X6 stops at 20:00.
 (:test)
 function glanceShowsAStoppedDischargeAsItsWordInGray(logger as Logger) as Boolean {
     var model = GlanceCases.glance([CycleCases.g()] as Array<Snapshot>, CycleCases.at(0, 20, 0));

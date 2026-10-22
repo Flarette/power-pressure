@@ -47,6 +47,12 @@ module JbdFrames {
         0x00, 0x00, 0x20, 0x78, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x10, 0x48,
         0x03, 0x0F, 0x02, 0x0B, 0x76, 0x0B, 0x82, 0xFB, 0xEA, 0x77
     ]b;
+    // DOCUMENT with balancing words 0x0000 (cells 1 to 16) and 0x8000 (cells 17 to 32).
+    const CELL_32 = [
+        0xDD, 0x03, 0x00, 0x1B, 0x17, 0x00, 0x00, 0x00, 0x02, 0xD0, 0x03, 0xE8,
+        0x00, 0x00, 0x20, 0x78, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x10, 0x48,
+        0x03, 0x0F, 0x02, 0x0B, 0x76, 0x0B, 0x82, 0xFB, 0x7F, 0x77
+    ]b;
     // DOCUMENT with a first temperature of 2679, -5.2 °C.
     const BELOW_ZERO = [
         0xDD, 0x03, 0x00, 0x1B, 0x17, 0x00, 0x00, 0x00, 0x02, 0xD0, 0x03, 0xE8,
@@ -311,4 +317,37 @@ function frameBufferRejectsCorruptFrames(logger as Logger) as Boolean {
         }
     }
     return ok;
+}
+
+(:test)
+function isFrameIgnoresBytesAfterTheEndByte(logger as Logger) as Boolean {
+    var padded = JbdFrames.DOCUMENT.slice(0, null);
+    padded.addAll([0x00, 0xDD]b);
+    return JbdFrames.equal(logger, Jbd.isFrame(padded), true);
+}
+
+(:test)
+function isFrameRejectsAnotherStartByte(logger as Logger) as Boolean {
+    return JbdFrames.equal(logger, Jbd.isFrame(JbdFrames.changed(JbdFrames.DOCUMENT, 0, 0xDE)), false);
+}
+
+(:test)
+function decodeBasicRejectsAnotherCommand(logger as Logger) as Boolean {
+    var other = JbdFrames.changed(JbdFrames.DOCUMENT, 1, 0x04);
+    var ok = JbdFrames.equal(logger, Jbd.isFrame(other), true);
+    return JbdFrames.equal(logger, Jbd.decodeBasic(other), null) && ok;
+}
+
+(:test)
+function decodeBasicPutsCell32InTheSignBit(logger as Logger) as Boolean {
+    return JbdFrames.hasDetails(logger, Jbd.decodeBasic(JbdFrames.CELL_32), 0, 1 << 31, 15, "[203, 215]");
+}
+
+(:test)
+function frameBufferLeavesTheCallersChunksAlone(logger as Logger) as Boolean {
+    var buffer = new FrameBuffer();
+    var first = JbdFrames.DOCUMENT.slice(0, 20);
+    buffer.add(first);
+    var ok = JbdFrames.sameBytes(logger, buffer.add(JbdFrames.DOCUMENT.slice(20, null)), JbdFrames.DOCUMENT);
+    return JbdFrames.sameBytes(logger, first, JbdFrames.DOCUMENT.slice(0, 20)) && ok;
 }

@@ -1,9 +1,8 @@
 import Toybox.Application;
 import Toybox.Lang;
 
-// The saved BMSes as the glance reads them (D6, D29). The glance and the complication's background service reach all of
-// it, so everything here is (:glance, :background), and it reads only bmses, last, and cycle-<key>: the saved handles
-// are BmsStore's alone (D17).
+// The saved BMSes as the glance reads them (D6, D29). It reads only bmses, last, and cycle-<key>: the saved handles are
+// BmsStore's alone (D17).
 
 (:glance, :background)
 class SavedBms {
@@ -19,13 +18,12 @@ class SavedBms {
 (:glance, :background)
 module Stored {
 
-    // D6's Storage keys that the glance reads.
+    // D6
     const BMSES = "bmses";
     const LAST = "last";
     const CYCLE = "cycle-";
 
-    // Most recently used first (D6). Anything but an array loads as empty, and anything but a pair of two Strings
-    // is dropped (D29).
+    // Most recently used first (D6, D29).
     function list() as Array<SavedBms> {
         var saved = [] as Array<SavedBms>;
         var value = Storage.getValue(BMSES);
@@ -41,7 +39,7 @@ module Stored {
         return saved;
     }
 
-    // Anything but an array loads as empty, and the snapshots fromArray rejects are dropped (D6, D29).
+    // D6 and D29
     function cycle(key as String) as Array<Snapshot> {
         var cycle = [] as Array<Snapshot>;
         var value = Storage.getValue(CYCLE + key);

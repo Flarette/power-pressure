@@ -6,9 +6,7 @@ import Toybox.WatchUi;
 
 // S5's glance layout: positions in pixels on the mockup's 303 x 164 glance, font sizes as the mockup's CSS sizes. Like
 // token-pressure's glance, the content keeps clear of the glance's right 17.5%, which the round screen cuts off where
-// the simulator draws the glance, at the top. So the mockup's x positions, widths, and font sizes shrink into the rest,
-// and its baselines, the bar's height, and the triangle stay (D47). The arithmetic lives here, apart from the drawing
-// calls, so tests can check it.
+// the simulator draws the glance, at the top (D47).
 (:glance)
 module GlanceLayout {
 
@@ -30,7 +28,6 @@ module GlanceLayout {
     const RATE_X = 218;
     const RATE_BASELINE = 102;
     const RATE_SIZE = 19;
-    // The line starts at LINE_X after a triangle, which starts at TRIANGLE_X, or at TRIANGLE_X without one.
     const TRIANGLE_X = 8;
     const TRIANGLE_SIZE = 13;
     const LINE_X = 28;
@@ -55,14 +52,13 @@ module GlanceLayout {
         return Math.round(css * 1.17).toNumber();
     }
 
-    // D45: semibold draws extra passes 1 px apart, 4% of the size and at least 1 px.
+    // D45
     function semibold(css as Number) as Number {
         var px = Math.round(css * 0.04).toNumber();
         return px < 1 ? 1 : px;
     }
 
-    // The bar's fill for fill percent of a bar width wide: none at 0, and otherwise at least the bar's height, so the
-    // rounded ends keep their shape.
+    // The bar's fill for fill percent of a bar width wide.
     function barFill(width as Number, fill as Number) as Number {
         if (fill <= 0) {
             return 0;
@@ -71,8 +67,7 @@ module GlanceLayout {
         return filled < BAR_HEIGHT ? BAR_HEIGHT : filled;
     }
 
-    // D50: the rate as Format.rate gives it if it fits in space, else without its decimal, as "+100%/h", else cut with
-    // "...".
+    // D50
     function fitRate(rate as String, space as Number, measure as Method(text as String) as Number) as String {
         var dot = rate.find(".");
         if (dot != null && measure.invoke(rate) > space) {
@@ -83,7 +78,6 @@ module GlanceLayout {
 
     // A TRIANGLE_SIZE triangle with its left edge at left, centered on y middle, pointing up or down.
     function triangle(left as Number, middle as Number, up as Boolean) as Array<Point2D> {
-        // Half an equilateral triangle's height, which is 0.87 of its side.
         var rise = Math.round(TRIANGLE_SIZE * 0.433).toNumber();
         var base = up ? middle + rise : middle - rise;
         var tip = up ? middle - rise : middle + rise;
@@ -96,9 +90,7 @@ module GlanceLayout {
 (:glance)
 class BatteryGlance extends WatchUi.GlanceView {
 
-    // The current BMS's name and cycle, as onShow read them; null when none is chosen.
     private var source as [String, Array<Snapshot>] or Null = null;
-    // Roboto by scaled CSS size.
     private var fonts as Dictionary<Number, FontType> = {} as Dictionary<Number, FontType>;
 
     function initialize() {
@@ -124,13 +116,13 @@ class BatteryGlance extends WatchUi.GlanceView {
         if (title != null) {
             var left = GlanceLayout.scaled(GlanceLayout.TITLE_X, width);
             var size = GlanceLayout.scaled(GlanceLayout.TITLE_SIZE, width);
-            // D1: a name too long for the line ends in "...".
+            // D1
             title = Format.ellipsize(title, GlanceLayout.right(width) - left,
                 new GlanceMeasure(dc, font(size), GlanceLayout.semibold(size)).method(:widthOf)
                 as Method(text as String) as Number);
             drawText(dc, left, GlanceLayout.TITLE_BASELINE, title, size, true, Palette.LABEL);
         }
-        // D48: the empty line takes the line's place, under the title or alone.
+        // D48
         var empty = model.empty;
         if (empty != null) {
             drawText(dc, GlanceLayout.scaled(GlanceLayout.BAR_X, width), GlanceLayout.LINE_BASELINE, empty,
@@ -171,7 +163,6 @@ class BatteryGlance extends WatchUi.GlanceView {
         }
     }
 
-    // The track, then the fill over it; a fill of 0 draws the track only.
     private function drawBar(dc as Dc, width as Number, fill as Number, color as Number) as Void {
         var left = GlanceLayout.scaled(GlanceLayout.BAR_X, width);
         var barWidth = GlanceLayout.scaled(GlanceLayout.BAR_WIDTH, width);
@@ -185,7 +176,6 @@ class BatteryGlance extends WatchUi.GlanceView {
     // The glance draws through drawText, fillBar, and fillTriangle alone, so a test can override them to record what
     // it drew.
 
-    // A rounded bar width wide from left, at the bar's height.
     protected function fillBar(dc as Dc, left as Number, width as Number, color as Number) as Void {
         dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(left, GlanceLayout.BAR_Y, width, GlanceLayout.BAR_HEIGHT, GlanceLayout.BAR_RADIUS);
@@ -196,8 +186,7 @@ class BatteryGlance extends WatchUi.GlanceView {
         dc.fillPolygon(points);
     }
 
-    // text from its left edge and baseline, as the mockup places it, at a scaled CSS size; semibold adds its passes
-    // (D45).
+    // text from its left edge and baseline, at a scaled CSS size (D45).
     protected function drawText(dc as Dc, left as Number, baseline as Number, text as String, css as Number,
             semibold as Boolean, color as Number) as Void {
         var font = font(css);

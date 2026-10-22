@@ -2,14 +2,13 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// The BMS list (R33, D35): each BMS advertising now, strongest first, three rows at a time. Only this view's drawing
-// calls listEntries, so a tap's row refers to the order the last draw showed (D43).
+// The BMS list (R33, D35). Only this view's drawing calls listEntries, so a tap's row refers to the order the last draw
+// showed (D43).
 class BmsListView extends WatchUi.View {
 
     private var session as BmsSession;
     private var painter as Painter = new Painter();
-    // The first row to show, which swipes move. A tap refers to the first row and the row count the last draw showed
-    // until the next draw shows the scroll (D43).
+    // D43
     private var first as Number = 0;
     private var drawnFirst as Number = 0;
     private var drawnCount as Number = 0;
@@ -66,15 +65,13 @@ class BmsListView extends WatchUi.View {
         }
     }
 
-    // The session dropped its rows, by START or by the app leaving the screen: the rows start again from the top, and
-    // none can be tapped until the next draw.
+    // The session dropped its rows, by START or by the app leaving the screen.
     function dropRows() as Void {
         first = 0;
         drawnCount = 0;
         WatchUi.requestUpdate();
     }
 
-    // The current row has a ROW_CURRENT outline: the outline's color, then the row's color inset by its width.
     private function drawRow(dc as Dc, top as Number, row as ListRow) as Void {
         var inset = row.current ? Layout.ROW_OUTLINE : 0;
         if (row.current) {
@@ -84,7 +81,6 @@ class BmsListView extends WatchUi.View {
         dc.setColor(Palette.ROW, Graphics.COLOR_TRANSPARENT);
         dc.fillRoundedRectangle(Layout.ROW_LEFT + inset, top + inset, Layout.ROW_WIDTH - 2 * inset,
             Layout.ROW_HEIGHT - 2 * inset, Layout.ROW_RADIUS - inset);
-        // The text keeps clear of the rounded corners.
         var textWidth = Layout.ROW_WIDTH - 2 * Layout.ROW_RADIUS;
         painter.center(dc, Layout.CENTER, top + Layout.ROW_NAME_DROP, row.name, Layout.ROW_NAME_SIZE, WEIGHT_MEDIUM,
             Graphics.COLOR_WHITE, textWidth);

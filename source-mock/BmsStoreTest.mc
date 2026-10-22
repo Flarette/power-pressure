@@ -97,7 +97,7 @@ class Sandbox {
     }
 }
 
-// D6: bmses holds [key, name] pairs and scan-<key> the handle; a new BMS takes a counter key (D29).
+// D6 and D29
 (:test)
 function storeChoosesANewBmsUnderACounterKey(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -121,7 +121,7 @@ function storeChoosesANewBmsUnderACounterKey(logger as Logger) as Boolean {
     }
 }
 
-// D29: a handle that equals a saved one keeps its key and takes the reported name.
+// D29
 (:test)
 function storeKeepsOneKeyForAHandleChosenTwice(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -136,7 +136,7 @@ function storeKeepsOneKeyForAHandleChosenTwice(logger as Logger) as Boolean {
     }
 }
 
-// D29: no reported name keeps the saved one.
+// D29
 (:test)
 function storeKeepsTheNameOfARepeatChoiceWithNone(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -150,7 +150,6 @@ function storeKeepsTheNameOfARepeatChoiceWithNone(logger as Logger) as Boolean {
     }
 }
 
-// Only setCurrent reorders: a new BMS goes last, as it hasn't been used, and a match keeps its place.
 (:test)
 function storeAppendsANewBmsAndKeepsAMatchInPlace(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -168,8 +167,7 @@ function storeAppendsANewBmsAndKeepsAMatchInPlace(logger as Logger) as Boolean {
     }
 }
 
-// R39: a ninth choice drops the least recently used, and the new BMS takes the key that frees, with its own handle
-// and no cycle.
+// R39
 (:test)
 function storeDropsTheLeastRecentlyUsedAtANinthChoice(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -193,7 +191,7 @@ function storeDropsTheLeastRecentlyUsedAtANinthChoice(logger as Logger) as Boole
     }
 }
 
-// R39 and D29: the dropped BMS's scan- and cycle- keys go with it, even when the new BMS takes another key.
+// R39 and D29
 (:test)
 function storeDeletesTheKeysOfTheBmsItDrops(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -212,7 +210,7 @@ function storeDeletesTheKeysOfTheBmsItDrops(logger as Logger) as Boolean {
     }
 }
 
-// R39 and D37: a stored list longer than 8 is trimmed from the end to 7, so 8 remain with the new BMS.
+// R39 and D37
 (:test)
 function storeTrimsALongerListToMakeRoom(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -230,7 +228,6 @@ function storeTrimsALongerListToMakeRoom(logger as Logger) as Boolean {
     }
 }
 
-// last never outlives its BMS: a drop deletes the last that names it, so the new BMS under that key isn't current.
 (:test)
 function storeDeletesTheLastOfADroppedBms(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -247,7 +244,6 @@ function storeDeletesTheLastOfADroppedBms(logger as Logger) as Boolean {
     }
 }
 
-// last never passes to a new BMS: one that a corrupt or hand-seeded bmses orphaned goes when its key is taken.
 (:test)
 function storeClearsAnOrphanedLastWhenACounterKeyIsReused(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -263,7 +259,6 @@ function storeClearsAnOrphanedLastWhenACounterKeyIsReused(logger as Logger) as B
     }
 }
 
-// A drop keeps the last of a BMS that survives it.
 (:test)
 function storeKeepsTheLastOfABmsThatSurvivesADrop(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -279,7 +274,7 @@ function storeKeepsTheLastOfABmsThatSurvivesADrop(logger as Logger) as Boolean {
     }
 }
 
-// D29: with 8 saved, a BMS chosen again keeps its key, and nothing is dropped.
+// D29
 (:test)
 function storeMatchesASavedBmsBeforeTheLimit(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -294,7 +289,7 @@ function storeMatchesASavedBmsBeforeTheLimit(logger as Logger) as Boolean {
     }
 }
 
-// D29: setCurrent writes last and moves the BMS to the front; an unknown key changes nothing.
+// D29
 (:test)
 function storeSetCurrentMovesTheBmsToTheFront(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -317,7 +312,7 @@ function storeSetCurrentMovesTheBmsToTheFront(logger as Logger) as Boolean {
     }
 }
 
-// R12: a handle that equals a saved one, not the same object, finds its key.
+// R12
 (:test)
 function storeKeyOfFindsAnEqualHandle(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -350,7 +345,6 @@ function storeRenamesABmsInPlace(logger as Logger) as Boolean {
     }
 }
 
-// A counter key names no battery, so a cycle that a corrupt bmses left under it isn't the new BMS's.
 (:test)
 function storeClearsAnOrphanedCycleWhenACounterKeyIsReused(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -366,7 +360,7 @@ function storeClearsAnOrphanedCycleWhenACounterKeyIsReused(logger as Logger) as 
     }
 }
 
-// D18 and D29: BMS <n> takes the smallest n no saved BMS is named, whatever the keys, until a scan reports a name.
+// D18 and D29
 (:test)
 function storeNamesAnUnnamedBmsByTheSmallestFreeNumber(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -385,7 +379,7 @@ function storeNamesAnUnnamedBmsByTheSmallestFreeNumber(logger as Logger) as Bool
     }
 }
 
-// D29: last names a saved BMS or nothing.
+// D29
 (:test)
 function storedCurrentKeyIsNullForAKeyNotSaved(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -406,7 +400,7 @@ function storedCurrentKeyIsNullForAKeyNotSaved(logger as Logger) as Boolean {
     }
 }
 
-// R24: the glance shows the current BMS only, and nothing while none is current.
+// R24
 (:test)
 function storedGlanceSourceShowsTheCurrentBmsOnly(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -428,7 +422,7 @@ function storedGlanceSourceShowsTheCurrentBmsOnly(logger as Logger) as Boolean {
     }
 }
 
-// D6 and D29: anything but an array is empty, and only pairs of two strings load.
+// D6 and D29
 (:test)
 function storedLoadsACorruptBmsesAsEmpty(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -452,7 +446,7 @@ function storedLoadsACorruptBmsesAsEmpty(logger as Logger) as Boolean {
     }
 }
 
-// D6 and D29: anything but an array is empty, and the snapshots fromArray rejects are dropped.
+// D6 and D29
 (:test)
 function storedDropsCorruptSnapshots(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -482,7 +476,7 @@ function storedDropsCorruptSnapshots(logger as Logger) as Boolean {
     }
 }
 
-// D6: cycle-<key> holds the snapshots as their arrays.
+// D6
 (:test)
 function storeSavesACycleItReadsBack(logger as Logger) as Boolean {
     var box = new Sandbox();

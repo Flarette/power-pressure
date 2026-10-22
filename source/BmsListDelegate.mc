@@ -1,8 +1,8 @@
 import Toybox.Lang;
 import Toybox.WatchUi;
 
-// Input in the BMS list (R6, R33): a tap on a row chooses it, START scans again, swipes scroll, and BACK returns. As on
-// the pages, onSelect returns false so that onKey and onTap act (probe question 3).
+// Input in the BMS list (R6, R33). As on the pages, onSelect returns false so that onKey and onTap act (probe
+// question 3).
 class BmsListDelegate extends WatchUi.BehaviorDelegate {
 
     private var app as PowerPressureApp;
@@ -51,7 +51,6 @@ class BmsListDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // BACK returns to the page the list was opened from; on the first launch, false lets it close the app.
     function onBack() as Boolean {
         return app.closeList();
     }

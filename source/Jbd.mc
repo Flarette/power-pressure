@@ -15,7 +15,6 @@ module Jbd {
     // The payload through the sensor count; the temperatures follow it.
     const MIN_BASIC_PAYLOAD = 23;
 
-    // (0x10000 - sum of bytes[from, to)) & 0xFFFF
     function checksum(bytes as ByteArray, from as Number, to as Number) as Number {
         var sum = 0;
         for (var i = from; i < to; i++) {
@@ -25,7 +24,6 @@ module Jbd {
     }
 
     // True when frame starts with DD, holds its whole payload, ends in 77, and its checksum matches.
-    // Bytes after the 77 are not read.
     function isFrame(frame as ByteArray) as Boolean {
         if (frame.size() < OVERHEAD || frame[0] != START) {
             return false;
@@ -37,7 +35,6 @@ module Jbd {
         return checksum(frame, 2, length + 4) == uint16(frame, length + 4);
     }
 
-    // A complete 0x03 frame: DD 03 status length payload checksumHi checksumLo 77.
     // Null for another command, a status other than 0, or a payload shorter than 23 bytes plus 2 per temperature.
     function decodeBasic(frame as ByteArray) as Reading or Null {
         if (!isFrame(frame) || frame[1] != BASIC || frame[2] != 0 || frame[3] < MIN_BASIC_PAYLOAD) {
@@ -46,7 +43,6 @@ module Jbd {
         // Big-endian payload offsets from frame[4]: 0 voltage, 2 current, 4 remaining, 6 nominal,
         // 8 cycles, 10 production date, 12 balancing for cells 1 to 16, 14 for cells 17 to 32, 16 protection,
         // 18 software version, 19 SoC, 20 outputs, 21 cell count, 22 sensor count N, 23 N temperatures.
-        // Bytes after the temperatures are ignored.
         var sensors = frame[26];
         if (frame[3] < MIN_BASIC_PAYLOAD + 2 * sensors) {
             return null;
@@ -76,10 +72,8 @@ module Jbd {
 // Joins notification chunks into one frame.
 class FrameBuffer {
 
-    // Frames whose length byte claims more are dropped, so a bad length can't hold the buffer.
     static const MAX_FRAME = 64;
 
-    // Holds the bytes of at most one frame; never aliases a caller's chunk.
     private var bytes as ByteArray;
 
     function initialize() {
@@ -126,7 +120,7 @@ class Reading {
     var dischargeOn as Boolean;
     var cycles as Number;
     var balancing as Number;   // bit 0 is cell 1, cells 1 to 32
-    var cells as Number;       // cell count
+    var cells as Number;
     var temperatures as Array<Number>;  // 0.1 °C, in sensor order
 
     function initialize(voltage as Number, current as Number, remaining as Number, nominal as Number, soc as Number,

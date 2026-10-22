@@ -2,7 +2,7 @@ import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Test;
 
-// Expected positions are worked out by hand from S5, not taken from the code under test.
+// Expected positions are worked out by hand from S5.
 (:test)
 module LayoutCases {
 
@@ -128,7 +128,7 @@ function layoutListRowsAreHitWithinTheirRectangles(logger as Logger) as Boolean 
     return LayoutCases.equal(logger, "third top", Layout.rowTop(2), 300) && ok;
 }
 
-// Three rows show at a time (D35).
+// D35
 (:test)
 function layoutListScrollsNoFurtherThanTheLastThreeRows(logger as Logger) as Boolean {
     var ok = LayoutCases.equal(logger, "three rows", Layout.scrolled(0, 1, 3), 0);
@@ -142,4 +142,21 @@ function layoutListScrollsNoFurtherThanTheLastThreeRows(logger as Logger) as Boo
 (:test)
 function painterFindsRobotoOnVenu3(logger as Logger) as Boolean {
     return LayoutCases.equal(logger, "vector font", new Painter().font(24) instanceof Graphics.VectorFont, true);
+}
+
+(:test)
+function painterBoxesALineAroundItsBaseline(logger as Logger) as Boolean {
+    var painter = new Painter();
+    var box = painter.extent(100, 24);
+    var middle = painter.middle(ViewCases.dc(), 100, 24);
+    var ok = true;
+    if (!(box[0] < 100 && box[1] > 100)) {
+        logger.error("box " + box + " doesn't hold the baseline 100");
+        ok = false;
+    }
+    if (!(middle > box[0] && middle < box[1])) {
+        logger.error("middle " + middle + " outside the box " + box);
+        ok = false;
+    }
+    return ok;
 }

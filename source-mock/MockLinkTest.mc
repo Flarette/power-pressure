@@ -2,16 +2,18 @@ import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Test;
 
-// The mock scenarios (WP9): S3's rows P1 to P16, E1 to E4, and L1 to L3, then S4's G1 to G8, numbered from 0.
-// Expected values come from S2 to S4, not from the scenario files.
+// The mock scenarios: S3's rows P1 to P16, E1 to E4, and L1 to L3, then S4's G1 to G8, numbered from 0. Expected
+// values come from S2 to S4.
 (:test)
 module MockCases {
+    const P1 = 0;
     const P2 = 1;
     const P3 = 2;
     const P7 = 6;
     const P8 = 7;
     const P15 = 14;
     const P16 = 15;
+    const L2 = 21;
     const G2 = 24;
     const G7 = 29;
     const G8 = 30;
@@ -201,8 +203,6 @@ function mockScenariosAllLoadAndParse(logger as Logger) as Boolean {
     return ok;
 }
 
-// The rows' needs: a live row's current BMS advertises and has a frame to answer with; no BMS advertises in a row
-// with no reading.
 (:test)
 function mockScenariosAdvertiseOnlyForLiveRows(logger as Logger) as Boolean {
     var ok = true;
@@ -270,8 +270,7 @@ function mockScenarioParseRejectsMalformedScenarios(logger as Logger) as Boolean
     return CycleCases.equal(logger, empty.frames.size(), 0) && ok;
 }
 
-// The required replay: the found BMS, then its frame for each request, in 20-byte chunks (probe Q6), repeated once
-// the scenario's frames run out.
+// In 20-byte chunks, as in probe Q6.
 (:test)
 function mockReplayHandsTheFoundBmsAndFramesInOrder(logger as Logger) as Boolean {
     var scenario = MockCases.load(logger, MockCases.P2);
@@ -300,7 +299,6 @@ function mockReplayHandsTheFoundBmsAndFramesInOrder(logger as Logger) as Boolean
     return CycleCases.equal(logger, reading.soc, 37) && ok;
 }
 
-// Frames go out in the scenario's order, and a drop after the last ends the connection.
 (:test)
 function mockReplayAnswersFramesInTheirOrder(logger as Logger) as Boolean {
     var p2 = MockCases.load(logger, MockCases.P2);
@@ -347,7 +345,7 @@ function mockReplayEndsAsTheRowsNeed(logger as Logger) as Boolean {
     return ok;
 }
 
-// WP13's BleLink order, which R32's detection relies on: a scan and a connect asked for before the registration start
+// BleLink's order, which R32's detection relies on: a scan and a connect asked for before the registration start
 // once it's confirmed, timed from it, and the listener hears of the registration after they've started.
 (:test)
 function mockReplayHoldsAScanAndAConnectUntilTheRegistration(logger as Logger) as Boolean {
@@ -378,7 +376,7 @@ function mockReplayHoldsAScanAndAConnectUntilTheRegistration(logger as Logger) a
     return CycleCases.equal(logger, overriding.text(), "registered true; scan true true; scan false true") && ok;
 }
 
-// R32 counts on a confirmation for each scan-state change: one each, after the scan delay.
+// R32
 (:test)
 function mockScanStateChangesConfirmOnceAfterTheirDelay(logger as Logger) as Boolean {
     var scenario = new MockScenario();
@@ -397,7 +395,7 @@ function mockScanStateChangesConfirmOnceAfterTheirDelay(logger as Logger) as Boo
     return CycleCases.equal(logger, listener.text(), "registered true; scan true true; scan false true") && ok;
 }
 
-// P15 (R32): the registration never comes, so neither does a scan-state confirmation, whatever the listener asks for.
+// P15 (R32): the registration never comes.
 (:test)
 function mockSuppressedRegistrationConfirmsNothing(logger as Logger) as Boolean {
     var scenario = MockCases.load(logger, MockCases.P15);
@@ -415,8 +413,8 @@ function mockSuppressedRegistrationConfirmsNothing(logger as Logger) as Boolean 
     return CycleCases.equal(logger, listener.text(), "");
 }
 
-// release() drops a held scan and connect, a connect under way, and a reply on its way; a registration still pending
-// comes afterwards, and a registered link confirms the scan going off, as BleLink does.
+// A registration still pending comes after release(), and a registered link confirms the scan going off, as BleLink
+// does.
 (:test)
 function mockReleaseCancelsWhatIsPending(logger as Logger) as Boolean {
     var scenario = MockCases.load(logger, MockCases.P2);
@@ -464,7 +462,6 @@ function mockReleaseCancelsWhatIsPending(logger as Logger) as Boolean {
         start + "; scan false true; connected; ready; scan false true") && ok;
 }
 
-// Every event waits its whole delay: run to a millisecond before, it hasn't come, and run to the delay, it has.
 (:test)
 function mockReplayDeliversNoEventBeforeItsDelay(logger as Logger) as Boolean {
     var scenario = MockCases.load(logger, MockCases.P2);
@@ -497,8 +494,6 @@ function mockReplayDeliversNoEventBeforeItsDelay(logger as Logger) as Boolean {
     return MockCases.arrives(logger, link, listener, at, "frame 20+20+5") && ok;
 }
 
-// Seeds go through BmsStore in the scenario's order, most recently used first with the first current, at offsets from
-// launch; a Storage that already holds a chosen BMS keeps it.
 (:test)
 function mockSeedWritesChosenBmsesBeforeLaunch(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -592,4 +587,127 @@ function mockSeedsGiveTheRowsEstimates(logger as Logger) as Boolean {
     } finally {
         box.restore();
     }
+}
+
+// Records each chunk's size and releases the link at the first.
+(:test)
+class ReleasingListener extends RecordingListener {
+    var link as MockLink;
+
+    function initialize(link as MockLink) {
+        RecordingListener.initialize();
+        self.link = link;
+    }
+
+    function onChunk(bytes as ByteArray) as Void {
+        events.add("chunk " + bytes.size());
+        link.release();
+    }
+}
+
+(:test)
+function mockScenarioParseRejectsACycleThatAppendSplits(logger as Logger) as Boolean {
+    var later = [0, 4512, 12500, 36, -754, 2608] as Array<Number>;
+    var kept = MockScenario.parse({"bmses" => [{"handle" => "h", "chosen" => true,
+        "cycle" => [[3600, 4612, 12500, 37, -754, 2608], later]}]});
+    var split = MockScenario.parse({"bmses" => [{"handle" => "h", "chosen" => true,
+        "cycle" => [[50000, 4612, 12500, 37, -754, 2608], later]}]});
+    var ok = CycleCases.equal(logger, split, null);
+    if (kept == null) {
+        logger.error("a cycle 1 h apart doesn't parse");
+        return false;
+    }
+    return CycleCases.equal(logger, kept.bmses[0].cycle.size(), 2) && ok;
+}
+
+(:test)
+function mockReplayAnswersOnlyTheBasicRequest(logger as Logger) as Boolean {
+    var scenario = MockCases.load(logger, MockCases.P2);
+    if (scenario == null) {
+        return false;
+    }
+    var link = new MockLink(scenario, false);
+    var listener = new RecordingListener();
+    link.setListener(listener);
+    link.scan(true);
+    var found = scenario.delay("register") + scenario.delay("found");
+    link.run(found);
+    link.scan(false);
+    link.connect("l8s");
+    var connected = found + scenario.delay("connect");
+    link.run(connected);
+    link.enableNotifications();
+    link.run(connected + scenario.delay("ready"));
+    link.write([0xDD, 0xA5, 0x04, 0x00, 0xFF, 0xFC, 0x77]b);
+    link.run(60000);
+    return CycleCases.equal(logger, listener.text(), "registered true; scan true true; found " + MockCases.NAME
+        + " -58; scan false true; connected; ready");
+}
+
+(:test)
+function mockReplayDeliversEventsDueTogetherInTheirOrder(logger as Logger) as Boolean {
+    var scenario = MockCases.load(logger, MockCases.L2);
+    if (scenario == null) {
+        return false;
+    }
+    var link = new MockLink(scenario, false);
+    var listener = new RecordingListener();
+    link.setListener(listener);
+    link.scan(true);
+    link.run(scenario.delay("register") + scenario.delay("found"));
+    return CycleCases.equal(logger, listener.text(), "registered true; scan true true; found " + MockCases.NAME
+        + " -58; found JBD-SP04S034-L4S -81");
+}
+
+(:test)
+function mockReplayStopsAFrameAtRelease(logger as Logger) as Boolean {
+    var scenario = MockCases.load(logger, MockCases.P2);
+    if (scenario == null) {
+        return false;
+    }
+    var link = new MockLink(scenario, false);
+    var listener = new ReleasingListener(link);
+    link.setListener(listener);
+    link.scan(true);
+    var found = scenario.delay("register") + scenario.delay("found");
+    link.run(found);
+    link.scan(false);
+    link.connect("l8s");
+    var connected = found + scenario.delay("connect");
+    link.run(connected);
+    link.enableNotifications();
+    link.run(connected + scenario.delay("ready"));
+    link.write(Jbd.REQUEST_BASIC);
+    link.run(60000);
+    return CycleCases.equal(logger, listener.text(), "registered true; scan true true; found " + MockCases.NAME
+        + " -58; scan false true; connected; ready; chunk 20; scan false true");
+}
+
+(:test)
+function mockReplayFindsNothingOnAScanNeverConfirmed(logger as Logger) as Boolean {
+    var scenario = MockCases.load(logger, MockCases.P2);
+    if (scenario == null) {
+        return false;
+    }
+    scenario.delays["scan"] = -1;
+    var link = new MockLink(scenario, false);
+    var listener = new RecordingListener();
+    link.setListener(listener);
+    link.scan(true);
+    link.run(60000);
+    return CycleCases.equal(logger, listener.text(), "registered true");
+}
+
+(:test)
+function mockReplayNeverConnectsABmsOutOfRange(logger as Logger) as Boolean {
+    var scenario = MockCases.load(logger, MockCases.P1);
+    if (scenario == null) {
+        return false;
+    }
+    var link = new MockLink(scenario, false);
+    var listener = new RecordingListener();
+    link.setListener(listener);
+    link.connect("l8s");
+    link.run(60000);
+    return CycleCases.equal(logger, listener.text(), "registered true");
 }

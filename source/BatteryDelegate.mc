@@ -19,7 +19,6 @@ class BatteryDelegate extends WatchUi.BehaviorDelegate {
         return false;
     }
 
-    // START opens the BMS list from either page.
     function onKey(keyEvent as KeyEvent) as Boolean {
         if (keyEvent.getKey() != WatchUi.KEY_ENTER) {
             return false;
@@ -28,7 +27,7 @@ class BatteryDelegate extends WatchUi.BehaviorDelegate {
         return true;
     }
 
-    // R14: a swipe up or down on either page switches to the other one.
+    // R14
     function onNextPage() as Boolean {
         return switchPage();
     }
@@ -37,7 +36,6 @@ class BatteryDelegate extends WatchUi.BehaviorDelegate {
         return switchPage();
     }
 
-    // BACK on Details returns to the main page; on the main page, false lets it close the app.
     function onBack() as Boolean {
         if (!view.details()) {
             return false;

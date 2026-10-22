@@ -11,8 +11,7 @@ enum Weight {
     WEIGHT_BOLD
 }
 
-// S5's layout on the 454 x 454 screen: positions in pixels, font sizes as the mockup's CSS sizes. The arithmetic lives
-// here, apart from the drawing calls, so tests can check it.
+// S5's layout on the 454 x 454 screen: positions in pixels, font sizes as the mockup's CSS sizes.
 module Layout {
 
     const CENTER = 227;
@@ -96,7 +95,7 @@ module Layout {
     }
 
     // The pixels a weight's extra passes add, from roughly how much wider Roboto's stems are than Regular's: 1.7% of
-    // the size for Medium, 4% for Semibold and Bold, which Roboto draws alike. Semibold and Bold add at least 1 px.
+    // the size for Medium, 4% for Semibold and Bold, which Roboto draws alike.
     function extra(css as Number, weight as Weight) as Number {
         if (weight == WEIGHT_REGULAR) {
             return 0;
@@ -119,7 +118,7 @@ module Layout {
         return end < 0 ? end + 360 : end;
     }
 
-    // The fill's sweep in whole degrees; 0 draws the track only.
+    // The fill's sweep in whole degrees.
     function ringSweep(fill as Number) as Number {
         var clamped = fill < 0 ? 0 : fill > 100 ? 100 : fill;
         return Math.round(RING_SWEEP * clamped / 100.0).toNumber();
@@ -135,7 +134,6 @@ module Layout {
     }
 
     // [the dot's x, the text's left edge] for a top line textWidth wide: the dot and the text centered together.
-    // Without a dot, the dot's x is the center and the text is centered alone.
     function topLine(textWidth as Number, dotted as Boolean) as [Number, Number] {
         if (!dotted) {
             return [CENTER, centered(textWidth)];
@@ -157,7 +155,6 @@ module Layout {
     // A TRIANGLE_SIZE triangle with its left edge at left, centered on y middle, pointing up or down.
     function triangle(left as Number, middle as Number, up as Boolean) as Array<Point2D> {
         var half = TRIANGLE_SIZE / 2;
-        // Half an equilateral triangle's height, which is 0.87 of its side.
         var rise = Math.round(TRIANGLE_SIZE * 0.433).toNumber();
         var base = up ? middle + rise : middle - rise;
         var tip = up ? middle - rise : middle + rise;
@@ -180,8 +177,7 @@ module Layout {
         return half > 0 ? 2 * half : 0;
     }
 
-    // The widest Details value centered on x, from y top to y bottom: inside the ring, and a value beside another
-    // within its half of the screen, less half the gap between them.
+    // The widest Details value centered on x, from y top to y bottom.
     function detailWidth(x as Number, top as Number, bottom as Number) as Number {
         var width = insideRing(x, top, bottom);
         if (x == CENTER) {
@@ -221,8 +217,7 @@ module Layout {
     }
 }
 
-// Draws text in Roboto at S5's CSS sizes from a baseline, as the mockup places it. A weight above Regular adds passes
-// 1 px apart, as token-pressure's second pass for bold does, so its text is Layout.extra wider.
+// Draws text in Roboto at S5's CSS sizes from a baseline, as the mockup places it.
 class Painter {
 
     private var fonts as Dictionary<Number, FontType> = {} as Dictionary<Number, FontType>;
@@ -304,8 +299,7 @@ class Measure {
     }
 }
 
-// The main page and the Details page of the current BMS (R14, R37, R38), with S1's colors and S5's layout. Swipes move
-// between them, so one view draws both.
+// The main page and the Details page of the current BMS (R14, R37, R38), with S1's colors and S5's layout.
 class BatteryView extends WatchUi.View {
 
     static const DETAILS_LABELS = ["Temperatures", "Capacity", "Cycles", "Balancing", "Charge", "Discharge"]
@@ -353,7 +347,7 @@ class BatteryView extends WatchUi.View {
         drawPageDots(dc);
     }
 
-    // R14: the name shows only with more than one chosen BMS.
+    // R14
     private function nameOf(key as String or Null) as String or Null {
         var saved = store.list();
         var at = Stored.indexOf(saved, key);
@@ -387,7 +381,7 @@ class BatteryView extends WatchUi.View {
             painter.center(dc, Layout.CENTER, Layout.FOOT_BASELINE, foot, Layout.FOOT_SIZE,
                 model.footBold ? WEIGHT_BOLD : WEIGHT_REGULAR, model.footColor, null);
         }
-        // D28: the line under an ALERT foot is bold.
+        // D28
         var action = model.action;
         if (action != null) {
             painter.center(dc, Layout.CENTER, Layout.ACTION_BASELINE, action, Layout.ACTION_SIZE, WEIGHT_BOLD,
@@ -407,7 +401,7 @@ class BatteryView extends WatchUi.View {
             model.discharge] as Array<String or Null>;
         for (var i = 0; i < values.size(); i++) {
             var value = values[i];
-            // D41: no temperatures, no line.
+            // D41
             if (value == null) {
                 continue;
             }
@@ -421,7 +415,6 @@ class BatteryView extends WatchUi.View {
         }
     }
 
-    // The track, then the fill over it, each with round caps.
     private function drawRing(dc as Dc, fill as Number, color as Number) as Void {
         dc.setPenWidth(Layout.RING_STROKE);
         drawArc(dc, Palette.TRACK, 100);
@@ -442,7 +435,7 @@ class BatteryView extends WatchUi.View {
         }
     }
 
-    // R35 and D39: the dot and the top line centered together, or the dot alone at the top line's height.
+    // R35 and D39
     private function drawTop(dc as Dc, dot as Number or Null, top as String or Null, baseline as Number) as Void {
         var size = top != null && top.equals("Live") ? Layout.LIVE_SIZE : Layout.TOP_SIZE;
         var width = top != null ? painter.width(dc, top, size, WEIGHT_REGULAR) : 0;
@@ -461,7 +454,6 @@ class BatteryView extends WatchUi.View {
             WEIGHT_MEDIUM, Palette.LABEL, null);
     }
 
-    // The SoC and its smaller "%", centered together.
     private function drawSoc(dc as Dc, model as ScreenModel) as Void {
         var soc = model.soc;
         if (soc == null) {
@@ -474,8 +466,7 @@ class BatteryView extends WatchUi.View {
             model.socColor);
     }
 
-    // R27: a word alone, larger; otherwise the triangle, the word, and the watts after a LABEL joiner, centered as a
-    // whole.
+    // R27
     private function drawWord(dc as Dc, model as ScreenModel) as Void {
         var word = model.word;
         if (word == null) {
@@ -505,7 +496,6 @@ class BatteryView extends WatchUi.View {
         }
     }
 
-    // Always two, the current one larger and white.
     private function drawPageDots(dc as Dc) as Void {
         for (var i = 0; i < Layout.PAGES; i++) {
             var current = i == page;
