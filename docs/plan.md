@@ -16,8 +16,9 @@ don't read `docs/`.
 
 - **One WP per agent.** A fresh agent gets one WP. Where its entry and the
   register disagree, it stops and asks.
-- **Branch `v1` only.** The agent works in the repository on the branch
-  named in [Environment](#environment). Its first actions are
+- **Branch `v1`, or a lane.** The agent works in the repository on the
+  branch named in [Environment](#environment), or, for a lane WP, in the
+  worktree and on the lane branch its prompt names. Its first actions are
   `git status --short`, which must be clean, and noting the branch and
   `HEAD`.
 - **This WP only.** Findings outside the WP become one line each in
@@ -156,25 +157,29 @@ review.
 |---|---|
 | Repository | `/Users/geruch/repos/garmin/power-pressure` |
 | Branch | `v1`, created from `main` after this plan is committed. Agents work in the repository itself, with no worktree, and never switch branches. |
+| Lanes | WP16 and WP9 run beside the main sequence, each in the worktree `/Users/geruch/repos/garmin/power-pressure-<wp>` on the branch `lane/<wp>`, created from `v1`. The orchestrator cherry-picks a lane's commit onto `v1` between main-sequence WPs, reruns gates 1 to 3 there, and removes the worktree. |
 | SDK | The path in `~/Library/Application Support/Garmin/ConnectIQ/current-sdk.cfg` (SDK 9.3.0); its `bin/` has `monkeyc`, `monkeydo`, and `connectiq` |
 | Device | `venu3` |
 | Signing key | `~/.config/token-pressure/developer_key.der` |
 | Reference app | `/Users/geruch/repos/garmin/token-pressure`: read it for patterns; never edit it |
-| Baseline failures | None. `make test` passes 133 tests on the code as of `46bf45e`; later commits change only docs. |
+| Baseline failures | None. `make test` passes 137 tests at `939a5bb` (WP13). |
 
 ### Commands
 
-These exist from WP1 on, except `make probe`, which exists from WP3 until
-WP13 retires it, and `make sideload` from WP12.
+These exist from WP1 on, except `make sideload`, from WP12. One simulator
+serves every checkout, so the commands that drive it hold a lock in
+`/tmp`, one checkout at a time, and wait up to 15 min for it.
 
 | Command | Does |
 |---|---|
 | `make build` | Builds the live app; fails on any compiler warning. |
 | `make build-mock` | Builds the mock app. |
 | `make test` | Builds the unit tests, starts the simulator if needed, and runs them with a 60 s limit. Fails on a timeout, a missing summary, zero tests, or any failure or error. |
-| `make sim SCENARIO=<n>` | Runs mock scenario `n` on fresh settings and Storage. |
-| `make screenshot OUT=<file>` | Captures the simulator window. |
-| `make probe` | Builds the probe app, until WP13. |
+| `make shot SCENARIO=<n> OUT=<file>` | Runs mock scenario `n` on fresh settings and Storage, captures the simulator window after `WAIT` seconds (default 5), and ends the run. |
+| `make sim SCENARIO=<n>` | Runs mock scenario `n` on fresh settings and Storage, and holds the simulator until `monkeydo` ends, such as with Ctrl-C. For the owner; agents use `make shot`. |
+| `make screenshot OUT=<file>` | Captures the simulator window as it is. |
+| `make restart-sim` | Quits a stuck simulator and starts it again. |
+| `make hold-sim RUN='<commands>'` | Holds the simulator across several steps, such as the View Memory measurement. `RUN` must end on its own. |
 | `make sideload` | Builds the release app and opens OpenMTP (WP12). |
 
 ### Gate ladder
@@ -185,9 +190,9 @@ Before every commit, in order:
 2. `make build-mock`: exit 0.
 3. `make test`: the summary shows `failed=0, errors=0` and `passed` above 0.
    Report the summary line exactly.
-4. Until WP13 retires the probe: `make probe`: exit 0.
-5. WPs that draw: `make sim SCENARIO=<n>` and `make screenshot` for each
-   scenario the WP touches, saved under `bin/shots/`. Report the paths.
+4. Retired by WP13.
+5. WPs that draw: `make shot SCENARIO=<n> OUT=bin/shots/<name>.png` for
+   each scenario the WP touches. Report the paths.
 
 ### Known quirks
 
@@ -202,11 +207,16 @@ Before every commit, in order:
   `(:typecheck(disableGlanceCheck))`, and everything the glance reaches
   needs `(:glance)`.
 - A blank simulator window, or a test run that never returns, means the
-  simulator is stuck: run `pkill -x simulator` and run the command again.
+  simulator is stuck: run `make restart-sim` and run the command again.
+- Drive the simulator only through the make targets above, which take the
+  lock. Never run `monkeydo`, `connectiq`, or `pkill` on it directly: another
+  checkout may be running its tests. `monkeydo` doesn't return while an app
+  runs, so `make sim` followed by `make screenshot` never reaches the
+  screenshot; use `make shot`.
 - The simulator window's owner name varies between launches, `Connect IQ
   Device Simulator` or `ConnectIQ`; `make screenshot` accepts both.
 - The simulator keeps settings and Storage under the first `.prg` name it
-  ran for the app ID, so all builds share them. `make sim SCENARIO=<n>`
+  ran for the app ID, so all builds share them. `make shot` and `make sim` with a scenario
   deletes them. Never delete `MEDIA/*.PRG` while the simulator runs.
 - The SDK docs don't describe BLE in the simulator. Nothing may depend on
   it; real BLE is tested on the watch.
@@ -699,8 +709,9 @@ Roboto line heights are 1.17 times them (`source/UsageGlance.mc`).
 
 ## Work packages
 
-WP1 to WP7 are done. The rest run in this order: WP13, WP14, WP15, WP16,
-WP17, WP8, WP9, WP10, WP11, WP18, WP12. A rework WP deletes the tests its
+WP1 to WP7 and WP13 are done. The main sequence runs WP14, WP15, WP17,
+WP8, WP10, WP11, WP18, and WP12, in that order. Two lanes run beside it:
+WP16 from now, and WP9 once WP14 and WP16 are on `v1`. A rework WP deletes the tests its
 change makes obsolete in the same commit, and its report names each one;
 its gate is `failed=0, errors=0`, not a fixed count.
 
@@ -999,7 +1010,10 @@ state 4 and rejecting 5. The tests that asserted `RUN_OUT_EMPTY`,
 
 ### WP15: Zones, Details formats, and dot colors
 
-**Scope:** `source/Format.mc`, `source/Palette.mc`, and their tests.
+**Scope:** `source/Format.mc`, `source/Palette.mc`, and their tests, and
+the zone colors that `source-mock/PageModelTest.mc` and
+`source-mock/GlanceModelTest.mc` expect where the new boundaries change
+them, with nothing else those tests check.
 
 **After:** the WP15 building blocks, S1, and S6. `Palette.zone` uses the
 30% and 10% boundaries, and `Palette.state` gives Empty the Discharging
@@ -1613,3 +1627,32 @@ rewrote the plan to match, in place:
   through `onScanState`, wanted or not. WP8 builds on this order, so the
   BleLink building block now states it. WP8 keeps registration and scan
   confirmation apart for R32.
+
+### 22 October 2026, lanes, review overlap, and WP15's tests
+
+- **Lanes (owner).** WP16 and WP9 run beside the main sequence, each in its
+  own worktree and branch, because their files and APIs are apart from the
+  main-sequence WPs they overlap. WP16 starts now; WP9 starts once WP14 and
+  WP16 are on `v1`, because its Empty scenarios seed state 4 and its
+  Storage seeds use WP16's format. The orchestrator cherry-picks a lane's
+  commit onto `v1` only between main-sequence WPs, then reruns gates 1 to
+  3 on `v1`, since neither agent built the combined tree. The Protocol's
+  branch rule and Environment now name the lanes.
+- **The shared simulator (owner: lanes must not collide on it).** Every
+  make target that drives the simulator holds a lock in `/tmp`, so
+  checkouts take turns. `make shot` replaces `make sim` plus
+  `make screenshot`, which can't be chained because `monkeydo` doesn't
+  return while the app runs (measured: still running after 20 s).
+  `make restart-sim` replaces `pkill -x simulator`, and `make hold-sim`
+  holds the lock across several steps. Agents never drive the simulator
+  outside these targets.
+- **Review overlap (owner).** The next main-sequence WP may start while
+  Codex reviews the previous one. Codex reads the reviewed commit with
+  `git show`, and fixups wait for the running agent's commit.
+- **WP15's tests (owner).** WP15's new zones change ring and bar colors
+  that `PageModelTest` and `GlanceModelTest` expect: SoC 37 and 35 from
+  orange to green and SoC 12 from red to orange on the page, and SoC 35
+  from orange to green on the glance. WP15 may update those expected
+  colors, and only those, as WP13 was allowed to with `Reading`.
+- **The order.** The main sequence is WP14, WP15, WP17, WP8, WP10, WP11,
+  WP18, and WP12; WP8 waits for WP16 and WP10 for WP9.

@@ -13,6 +13,11 @@ SIM_APPS = $$TMPDIR/com.garmin.connectiq/GARMIN/APPS
 # The simulator files settings and Storage under the first prg name it ran for the app id:
 # POWER-PRESSURE* for the builds here; the pattern also matches a name without the hyphen.
 SIM_STORAGE = "$(SIM_APPS)"/SETTINGS/POWER*PRESSURE*.SET "$(SIM_APPS)"/DATA/POWER*PRESSURE*.*
+# One simulator serves every checkout, so whatever drives it holds this lock; lockf waits up to 15 min,
+# then fails. Recipes under the lock pass SIM_LOCKED=1, and the targets that lock check it.
+SIM_LOCK := /tmp/power-pressure-sim.lock
+LOCK_SIM := /usr/bin/lockf -k -t 900 $(SIM_LOCK) $(MAKE) --no-print-directory SIM_LOCKED=1
+WAIT ?= 5
 
 # $(1) jungles, $(2) output, $(3) extra flags, $(4) a shell command to run first, such as a umask.
 # macOS ships GNU make 3.81, which ignores .SHELLFLAGS, so pipefail is set here or tee hides monkeyc's exit code.
@@ -22,7 +27,7 @@ define compile
 	@if grep -q WARNING $(2).log; then echo "error: compiler warnings in $(2).log" >&2; exit 1; fi
 endef
 
-.PHONY: build build-mock test test-run sim sim-scenario simulator screenshot
+.PHONY: build build-mock test test-run sim sim-scenario shot restart-sim hold-sim simulator screenshot
 
 build:
 	$(call compile,monkey.jungle,$(APP_PRG),)
@@ -30,13 +35,13 @@ build:
 build-mock:
 	$(call compile,monkey.jungle;mock.jungle,$(MOCK_PRG),)
 
-# One simulator serves every checkout, so test runs take turns; lockf waits up to 15 min for the last one.
 test:
 	$(call compile,monkey.jungle;mock.jungle,$(TEST_PRG),--unit-test)
-	@/usr/bin/lockf -k -t 900 /tmp/power-pressure-sim.lock $(MAKE) --no-print-directory test-run
+	@$(LOCK_SIM) test-run
 
+# Run by test, under the lock.
 test-run:
-	@$(MAKE) --no-print-directory simulator
+	@$(MAKE) --no-print-directory SIM_LOCKED=1 simulator
 	@"$(BIN)/monkeydo" $(TEST_PRG) $(DEVICE) -t > bin/test.log 2>&1 & pid=$$!; \
 	for i in $$(seq 1 $(TEST_TIMEOUT)); do kill -0 $$pid 2> /dev/null || break; sleep 1; done; \
 	cat bin/test.log; \
@@ -49,8 +54,33 @@ test-run:
 	if [[ "$$summary" == passed=0,* ]]; then echo "error: no tests ran" >&2; exit 1; fi; \
 	if [[ "$$summary" != *"failed=0, errors=0" ]]; then echo "error: $$summary" >&2; exit 1; fi
 
+# Outside the lock, each of these runs again inside it.
+ifndef SIM_LOCKED
+sim sim-scenario shot restart-sim hold-sim simulator screenshot:
+	@$(LOCK_SIM) $@
+else
+# Holds the simulator until monkeydo ends, such as with Ctrl-C.
 sim: $(if $(SCENARIO),sim-scenario,build-mock) simulator
 	"$(BIN)/monkeydo" $(MOCK_PRG) $(DEVICE)
+
+# `make shot SCENARIO=<n> OUT=<file>` runs scenario n as sim does, captures it after WAIT seconds, and
+# ends the run. monkeydo doesn't return while the app runs, so sim and screenshot can't be chained.
+shot: $(if $(SCENARIO),sim-scenario,build-mock) simulator
+	@if [ -z "$(OUT)" ]; then echo "usage: make shot SCENARIO=<n> OUT=<file>" >&2; exit 1; fi
+	@"$(BIN)/monkeydo" $(MOCK_PRG) $(DEVICE) > bin/shot.log 2>&1 & pid=$$!; \
+	sleep $(WAIT); \
+	$(MAKE) --no-print-directory screenshot; status=$$?; \
+	pkill -P $$pid 2> /dev/null; kill $$pid 2> /dev/null; exit $$status
+
+# For a stuck simulator: a blank window, or a test run that never returns.
+restart-sim:
+	pkill -x simulator || true
+	@sleep 2
+	@$(MAKE) --no-print-directory simulator
+
+# `make hold-sim RUN='<commands>'` holds the lock across several simulator steps. RUN must end on its own.
+hold-sim:
+	@bash -c "$$RUN"
 
 # `make sim SCENARIO=<n>` starts mock scenario n on fresh settings and Storage.
 sim-scenario:
@@ -74,3 +104,4 @@ screenshot:
 	@id=$$(swift -e 'import CoreGraphics; let l = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as! [[String: Any]]; for w in l where ["Connect IQ Device Simulator", "ConnectIQ"].contains(w["kCGWindowOwnerName"] as? String ?? "") && (w["kCGWindowName"] as? String ?? "").hasPrefix("CIQ Simulator") && (w["kCGWindowLayer"] as? Int ?? 1) == 0 { print(w["kCGWindowNumber"]!); break }'); \
 	if [ -z "$$id" ]; then echo "error: simulator window not found" >&2; exit 1; fi; \
 	screencapture -x -o -l "$$id" "$(OUT)"
+endif
