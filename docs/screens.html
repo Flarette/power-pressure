@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Power Pressure screens (settled)</title>
+<title>Power Pressure screens (revised, for review)</title>
 <style>
   :root {
     color-scheme: dark;
@@ -61,7 +61,7 @@
 </head>
 <body>
 <main>
-  <h1>Power Pressure screens (settled)</h1>
+  <h1>Power Pressure screens (revised, for review)</h1>
   <p>Venu 3, 454 × 454 px, drawn at reduced size. The numbers follow the worked example in
     <a href="design.md">design.md</a>, starting from the JBD app's 37%, 197 W, and 6 h 7 min.</p>
 
@@ -69,12 +69,23 @@
   <p>The ring shows the SoC zone. The center line shows the direction. Age since the last snapshot mutes both.</p>
   <table id="palette"></table>
 
-  <h2>App view</h2>
-  <p>Opening the app draws the stored estimate at once, then reconnects to the saved BMS for up to 15 s.</p>
+  <h2>Main page</h2>
+  <p>Opening the app draws the stored estimate at once and scans for the current BMS, the last one that was live.
+    The dot before the top line shows the connection: green while readings arrive, orange while trying, red after
+    10 s of trying. The app keeps trying until you close it. The dots on the left show the main and Details pages.</p>
   <div class="grid" id="screens"></div>
 
+  <h2>Details page</h2>
+  <p>A swipe up from the main page: the rest of the basic-information reply, from this session's latest reading.</p>
+  <div class="grid" id="details"></div>
+
+  <h2>BMS list</h2>
+  <p>START opens it from either page; the first launch opens on it. It scans while open, strongest signal first, and
+    updates the signal live. Tap a BMS to make it current; START clears the list and scans again; BACK goes back.</p>
+  <div class="grid" id="lists"></div>
+
   <h2>Glance</h2>
-  <p>The glance reads stored data only and never connects. 303 × 164 px.</p>
+  <p>The glance shows the current BMS. It reads stored data only and never uses Bluetooth. 303 × 164 px.</p>
   <div class="grid" id="glances"></div>
 </main>
 
@@ -86,7 +97,7 @@
   const hasTriangle = (x) => (x.dir === "dis" || x.dir === "chg") && x.tier !== 2;
   const TEXT = ["#ffffff", "#a4a4aa"];
   const GRAY = { ring: "#4a4a50", text: "#6e6e74" };
-  const LIVE = "#34c759", LABEL = "#9a9aa0";
+  const DOT = { green: "#34c759", orange: "#ff9f0a", red: "#ff453a" }, LABEL = "#9a9aa0";
   const FONT = 'font-family="system-ui, -apple-system, Roboto, sans-serif"';
 
   const zoneOf = soc => soc > 40 ? "ok" : soc >= 15 ? "low" : "crit";
@@ -98,7 +109,7 @@
   };
 
   document.getElementById("palette").innerHTML = `
-    <tr><th></th><th>Under 60 min</th><th>60 min to 6 h</th><th>Over 6 h</th></tr>
+    <tr><th></th><th>Under 60 min</th><th>From 60 min</th><th>Projection ran out</th></tr>
     ${[["Ring, above 40%", ZONE.ok], ["Ring, 15% to 40%", ZONE.low], ["Ring, below 15%", ZONE.crit],
        ["Words Charging and Full", DIR.chg], ["Word Discharging", DIR.dis], ["Word Disconnected", DIR.disc], ["Numbers and watts", TEXT]]
       .map(([label, [full, muted]]) => `<tr><td>${label}</td>
@@ -139,11 +150,9 @@
     let top = "";
     const ageY = s.name ? 110 : 97;
     if (s.name) top += text(227, 76, 21, LABEL, s.name, 'font-weight="600"');
-    if (s.live) {
-      top += `<circle cx="196" cy="${ageY - 9}" r="7" fill="${LIVE}"/>` + text(236, ageY, 26, "#ffffff", "Live");
-    } else if (s.top) {
-      top += text(227, ageY, 24, LABEL, s.top);
-    }
+    const label = s.live ? text(239, ageY, 26, "#ffffff", "Live", 'class="age"')
+      : s.top ? text(239, ageY, 24, LABEL, s.top, 'class="age"') : "";
+    if (label) top += `<circle class="dot" cx="0" cy="${ageY - 9}" r="7" fill="${DOT[s.dot]}"/>` + label;
     let center = "";
     if (s.soc == null) {
       center = text(227, 240, 40, LABEL, "No BMS yet", 'font-weight="500"');
@@ -167,7 +176,46 @@
         s.alert ? (i === 0 ? ZONE.crit[0] : LABEL) : i === 1 ? "#d8d8dc" : LABEL, f,
         i === 1 || s.alert ? 'font-weight="600"' : "")).join("");
     return `<svg class="watch" viewBox="0 0 454 454" role="img" aria-label="${s.title}">
-      ${ring(s.soc, c && c.ring)}${pageDots(s.pages, s.page)}${top}${center}${tri}${line1}${line2}${foot}</svg>`;
+      ${ring(s.soc, c && c.ring)}${pageDots(2, 0)}${top}${center}${tri}${line1}${line2}${foot}</svg>`;
+  }
+
+  // The Details page: label over value, centered, with the main page's ring and top line.
+  function details(d) {
+    const c = colors(d);
+    const ageY = 97;
+    const label = d.live ? text(239, ageY, 26, "#ffffff", "Live", 'class="age"') : text(239, ageY, 24, LABEL, d.top, 'class="age"');
+    let body = `<circle class="dot" cx="0" cy="${ageY - 9}" r="7" fill="${DOT[d.dot]}"/>` + label;
+    const val = d.tier === 2 ? GRAY.text : TEXT[0];
+    const pair = (x, y, name, value) => text(x, y, 19, LABEL, name) + text(x, y + 30, 26, val, value, 'font-weight="500"');
+    if (!d.rows) {
+      body += text(227, 240, 30, LABEL, "Waiting for data", 'font-weight="500"');
+    } else {
+      body += pair(227, 150, "Temperatures", d.rows.temps);
+      body += pair(227, 214, "Capacity", d.rows.capacity);
+      body += pair(160, 278, "Cycles", d.rows.cycles) + pair(294, 278, "Balancing", d.rows.balancing);
+      body += pair(160, 342, "Charge", d.rows.charge) + pair(294, 342, "Discharge", d.rows.discharge);
+    }
+    return `<svg class="watch" viewBox="0 0 454 454" role="img" aria-label="${d.title}">
+      ${ring(d.soc, c.ring)}${pageDots(2, 1)}${body}</svg>`;
+  }
+
+  // The BMS list: a title, one row per BMS heard, and a hint at the bottom.
+  function list(l) {
+    let body = text(227, 92, 24, LABEL, "Choose a BMS", 'font-weight="600"');
+    if (!l.rows) {
+      body += text(227, 232, 32, l.empty[1] ? "#ffffff" : LABEL, l.empty[0], 'font-weight="500"');
+      if (l.empty[1]) body += text(227, 268, 22, LABEL, l.empty[1]);
+    } else {
+      l.rows.forEach((r, i) => {
+        const y = 128 + i * 92;
+        body += `<rect x="52" y="${y}" width="350" height="80" rx="16" fill="#1c1c20"
+          ${r.current ? `stroke="${DOT.green}" stroke-width="2"` : ""}/>`;
+        body += text(227, y + 35, 25, "#ffffff", r.name, 'font-weight="500"');
+        body += text(227, y + 64, 20, LABEL, `${r.dbm} dBm${r.current ? " · current" : ""}`);
+      });
+    }
+    body += text(227, 404, 20, LABEL, "START scans again");
+    return `<svg class="watch" viewBox="0 0 454 454" role="img" aria-label="${l.title}">${body}</svg>`;
   }
 
   function glance(g) {
@@ -191,50 +239,78 @@
   }
 
   const screens = [
-    { title: "First run", soc: null, foot: ["Scanning..."],
-      note: "Nothing saved yet. The app scans for 10 s and saves each JBD BMS it hears." },
-    { title: "Live, discharging", dir: "dis", soc: 37, live: true,
+    { title: "Live, discharging", dir: "dis", soc: 37, live: true, dot: "green",
       line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
       note: "Step 1. 37% is in the orange zone. Polls every 5 s." },
-    { title: "Live, charging", dir: "chg", soc: 60, live: true,
+    { title: "Live, charging", dir: "chg", soc: 60, live: true, dot: "green",
       line1: ["Charging", "548 W"], line2: "Full in 2 h 30 min", foot: ["27.40 V · 20.00 A"],
       note: "Step 8. A straight-line time to full, so it ignores the slower end of a charge." },
-    { title: "Live, full", dir: "full", soc: 100, live: true,
+    { title: "Live, full", dir: "full", soc: 100, live: true, dot: "green",
       line1: ["Full"], line2: "", foot: ["28.40 V · 0.14 A"],
       note: "Mains on, battery topped up: the usual state. From 99% and not discharging." },
-    { title: "Live, disconnected", dir: "disc", soc: 64, live: true,
+    { title: "Live, disconnected", dir: "disc", soc: 64, live: true, dot: "green",
       line1: ["Disconnected"], line2: "", foot: ["26.40 V · 0.00 A"],
       note: "Below 99% with no current: nothing is connected, since the inverter alone draws 1.2 A." },
-    { title: "Live, low", dir: "dis", soc: 12, live: true,
+    { title: "Live, low", dir: "dis", soc: 12, live: true, dot: "green",
       line1: ["Discharging", "225 W"], line2: "1 h 42 min left", foot: ["25.60 V · 8.80 A"],
       note: "Below 15% the ring turns red." },
-    { title: "Recent, BMS not found", dir: "dis", soc: 35, top: "Updated 20 min ago",
-      line1: ["Discharging", "197 W"], line2: "5 h 47 min left", foot: ["BMS not found", "Tap to reconnect"],
-      note: "Step 2. Projected, but under 60 min old, so full colors." },
-    { title: "Stale, connecting", dir: "dis", soc: 25, tier: 1, top: "Updated 2 h ago",
-      line1: ["Discharging", "197 W"], line2: "4 h 7 min left", foot: ["Connecting..."],
-      note: "Step 3. Over 60 min old: muted colors while the watch reconnects." },
-    { title: "Connection lost", dir: "dis", soc: 37, top: "Updated just now",
-      line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["Connection lost", "Tap to reconnect"],
-      note: "The session's snapshot is saved; the estimate carries on from it." },
-    { title: "Full, projected", dir: "full", soc: 100, tier: 1, top: "Updated 8 h ago",
-      line1: ["Full"], line2: "", foot: ["BMS not found", "Tap to reconnect"],
+    { title: "Replies missed", dir: "dis", soc: 37, live: true, dot: "orange",
+      line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
+      note: "2 replies in a row missed, as when you step aside from the BMS. The values freeze on the latest reading; no message." },
+    { title: "Connection dropped", dir: "dis", soc: 37, live: true, dot: "red",
+      line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
+      note: "Still trying after 10 s. The watch reconnects by itself when the BMS is back in range." },
+    { title: "Opening, searching", dir: "dis", soc: 25, tier: 1, dot: "orange", top: "Updated 2 h ago",
+      line1: ["Discharging", "197 W"], line2: "4 h 7 min left",
+      note: "Step 3. The stored estimate, muted after 60 min, while the scan looks for the BMS. Usually live within 2 s." },
+    { title: "Not found", dir: "dis", soc: 35, dot: "red", top: "Updated 20 min ago",
+      line1: ["Discharging", "197 W"], line2: "5 h 47 min left",
+      note: "Step 2. Not found in 10 s: out of range, or held by the phone app. The app keeps searching." },
+    { title: "Full, projected", dir: "full", soc: 100, tier: 1, dot: "red", top: "Updated 8 h ago",
+      line1: ["Full"], line2: "",
       note: "Step 9. Charging at 12:00 projected full at 14:30; it holds as Full, muted, until 12 h." },
-    { title: "Projection ran out", dir: "dis", soc: 12, tier: 2, top: "Last seen 3 h ago",
-      line1: ["Discharging", "20:00", " at "], line2: "Projected empty at 21:42", foot: ["BMS not found", "Tap to reconnect"],
+    { title: "Projection ran out", dir: "dis", soc: 12, tier: 2, dot: "red", top: "Last seen 3 h ago",
+      line1: ["Discharging", "20:00", " at "], line2: "Projected empty at 21:42",
       note: "12% at 8.8 A runs out at 21:42. From then on: the last known values, in gray, and when it ran out." },
-    { title: "Live, protection active", dir: "disc", soc: 2, live: true, alert: true,
+    { title: "Live, protection active", dir: "disc", soc: 2, live: true, dot: "green", alert: true,
       line1: ["Disconnected"], line2: "", foot: ["Cell undervoltage", "Discharge off"],
       note: "While live, a protection state or a switched-off output replaces voltage and current, in red." },
-    { title: "Two BMSes", dir: "dis", soc: 37, live: true, name: "JBD-SP16S020-L8S", pages: 2, page: 0,
+    { title: "Bluetooth not responding", dir: "dis", soc: 35, dot: "red", top: "Updated 20 min ago", alert: true,
+      line1: ["Discharging", "197 W"], line2: "5 h 47 min left", foot: ["Bluetooth not responding", "Restart the watch"],
+      note: "The watch didn't answer the app's Bluetooth requests within 5 s. The only text message." },
+    { title: "Two BMSes chosen", dir: "dis", soc: 37, live: true, dot: "green", name: "JBD-SP16S020-L8S",
       line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
-      note: "With more than one saved, the name sits on top and dots show the page. Swipe to switch." },
+      note: "With more than one chosen, the current one's name sits on top." },
+  ];
+
+  const detailPages = [
+    { title: "Details, live", soc: 80, dir: "full", live: true, dot: "green",
+      rows: { temps: "35.7 · 33.4 · 33.7 °C", capacity: "100.4 / 140.0 Ah", cycles: "16", balancing: "Off",
+        charge: "On", discharge: "On" },
+      note: "The owner's BMS on 22 October: three sensors, 16 cycles, no cell balancing." },
+    { title: "Details, balancing", soc: 99, dir: "chg", live: true, dot: "green",
+      rows: { temps: "35.9 · 33.6 · 33.8 °C", capacity: "138.9 / 140.0 Ah", cycles: "16", balancing: "Cells 3, 5",
+        charge: "On", discharge: "On" },
+      note: "Near full, the BMS balances the highest cells." },
+    { title: "Details, waiting", soc: 25, dir: "dis", tier: 1, dot: "orange", top: "Updated 2 h ago",
+      note: "No reading in this session yet. Details aren't stored, so nothing shows until live." },
+  ];
+
+  const lists = [
+    { title: "First launch, searching", empty: ["Searching..."],
+      note: "Nothing chosen yet, so the app opens here." },
+    { title: "Two BMSes in range", rows: [
+        { name: "JBD-SP16S020-L8S", dbm: -58, current: true },
+        { name: "JBD-SP04S034-L4S", dbm: -81 }],
+      note: "Strongest first. The signal updates live, which also helps find a spot that reaches the BMS." },
+    { title: "Nothing found", empty: ["No BMS found", "Still searching"],
+      note: "After 10 s with nothing. The scan keeps running until you go back." },
   ];
 
   const glances = [
     { title: "Recent", name: "JBD-SP16S020-L8S", dir: "dis", soc: 35, rate: "-6.0%/h",
       line1: "5 h 47 min left", age: "Updated 20 min ago",
-      note: "Step 2. The BMS you last viewed, projected to the moment the glance appears. 7.54 A of 125 Ah is 6.0% an hour." },
+      note: "Step 2. The current BMS, projected to the moment the glance appears. 7.54 A of 125 Ah is 6.0% an hour." },
     { title: "Stale", name: "JBD-SP16S020-L8S", dir: "dis", soc: 21, tier: 1, rate: "-2.0%/h",
       line1: "10 h 20 min left", age: "Updated 4 h ago",
       note: "Step 5. Muted after 60 min." },
@@ -247,17 +323,21 @@
     { title: "Projection ran out", name: "JBD-SP16S020-L8S", dir: "dis", soc: 12, tier: 2,
       line1: "Projected empty at 21:42", age: "Last seen 3 h ago",
       note: "Gray, with the last known SoC. No rate." },
-    { title: "No BMS", soc: null, note: "Before the app's first scan." },
+    { title: "No BMS", soc: null, note: "Before a BMS is chosen." },
   ];
 
   const figure = (svg, s) => `<figure>${svg}<figcaption><b>${s.title}</b>${s.note}</figcaption></figure>`;
   document.getElementById("screens").innerHTML = screens.map(s => figure(screen(s), s)).join("");
+  document.getElementById("details").innerHTML = detailPages.map(d => figure(details(d), d)).join("");
+  document.getElementById("lists").innerHTML = lists.map(l => figure(list(l), l)).join("");
   document.getElementById("glances").innerHTML = glances.map(g => figure(glance(g), g)).join("");
 
-  // Place each direction triangle just left of its measured line.
-  for (const svg of document.querySelectorAll("#screens svg")) {
+  // Place each direction triangle and connection dot just left of its measured text.
+  for (const svg of document.querySelectorAll("#screens svg, #details svg")) {
     const line = svg.querySelector(".l1"), tri = svg.querySelector(".tri");
     if (line && tri) tri.setAttribute("transform", `translate(${line.getBBox().x - 22} 0)`);
+    const age = svg.querySelector(".age"), dot = svg.querySelector(".dot");
+    if (age && dot) dot.setAttribute("cx", age.getBBox().x - 14);
   }
 </script>
 </body>
