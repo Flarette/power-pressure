@@ -1201,6 +1201,9 @@ BMS.
 
 ### WP11: Glance
 
+**Done** at `f5883ab`, with fix `ccbd8dd` and an orchestrator test of a
+non-zero dropped decimal.
+
 **Scope:** `source/BatteryGlance.mc` and the glance wiring in `App.mc`;
 from the WP11 questions, the deletion of `source/Placeholder.mc` and a new
 `source-mock/BatteryGlanceTest.mc`.

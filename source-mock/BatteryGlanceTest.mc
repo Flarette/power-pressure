@@ -204,5 +204,8 @@ function glanceRateDropsItsDecimalThenCuts(logger as Logger) as Boolean {
     var ok = CycleCases.equal(logger, GlanceLayout.fitRate("-6.0%/h", 70, measure), "-6.0%/h");
     ok = CycleCases.equal(logger, GlanceLayout.fitRate("+100.0%/h", 70, measure), "+100%/h") && ok;
     ok = CycleCases.equal(logger, GlanceLayout.fitRate("-100.0%/h", 70, measure), "-100%/h") && ok;
+    // D50 drops the decimal rather than rounding again.
+    ok = CycleCases.equal(logger, GlanceLayout.fitRate("+100.6%/h", 70, measure), "+100%/h") && ok;
+    ok = CycleCases.equal(logger, GlanceLayout.fitRate("-100.6%/h", 70, measure), "-100%/h") && ok;
     return CycleCases.equal(logger, GlanceLayout.fitRate("+1000.0%/h", 70, measure), "+100...") && ok;
 }
