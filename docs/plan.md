@@ -1944,3 +1944,24 @@ rewrote the plan to match, in place:
   so its line carries the word wherever the page's word stands alone
   (R27, D36). The glance tests for stopped and standalone states pin it.
 - **The external audit's prompt** is `docs/audit-prompt.md`.
+
+### 22 October 2026, external audit (stage 5)
+
+- **The audit ran on `codex/v1-audit-1`** from `dabbde2` (Codex
+  `gpt-6.1-sol`); its report and probes are commit `08e478c` there, in
+  `audit/report.md` and `source-mock/audit/`. All 285 existing tests
+  pass with its probes; 4 probes fail on purpose, one per finding:
+  - **A1, major:** the pages switch to the BMS a fallback connects to
+    (R36) before it is live, though R14 shows the last BMS that was live
+    and D37 changes the current BMS only on a reading. `BatteryView`
+    draws `session.key()`, the connection target.
+  - **A2, major:** after the 60 s save (D7), the page reloads the saved
+    cycle, which already holds the session's provisional snapshot, and
+    `Pages.page` appends the session again, so two snapshots of one
+    session (against R1) can trigger the bounce rule (D13) and drop the
+    history; the estimate changes when the session closes.
+  - **A3, minor:** a row whose latest advertisement has no name keeps an
+    earlier advertised name, against D43.
+  - **A4, minor:** `Link.write` accepts any bytes, so a write-mode command
+    compiles and reaches FF02; R26 allows only the basic read.
+- **Triage is stage 6**, after the owner compacts the conversation.
