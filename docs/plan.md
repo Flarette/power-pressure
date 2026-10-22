@@ -161,6 +161,9 @@ review.
 | D44 | `tick` returns true when a callback or call changed what the pages show, when the status or `listWaited` changes, and when the UTC minute turns over, so ages and estimates are at most 59 s late. |
 | D45 | The watch has only Roboto Regular, so a heavier weight is drawn as extra passes, about 1.7% of the size for medium and 4% (at least 1 px) for semibold and bold. Medium below about 30 px therefore draws as regular; the simulator's screens match the mockup that way. |
 | D46 | The rule that behavior callbacks return false applies to `onSelect`, which START and a tap both raise first (probe question 3). BACK raises `onBack` and then `onKey`, so the delegates may act on BACK in `onBack`. |
+| D47 | The glance keeps S5's baselines but scales its x positions, widths, and font sizes by 0.825, so everything sits in the left 82.5%, inset 17.5% on the right like token-pressure's glance: title 18, SoC 26, rate 16, line 19, and age 17 px; the bar 162 px wide; x 7, 180, and 23. The 13 px triangle and the 12 px bar height stay. |
+| D48 | The glance's `empty` text (`No BMS yet`, `No data yet`) takes the line's place: x as the bar, the line's baseline, the line's size, regular, LABEL. |
+| D49 | The glance title is LABEL, as the BMS name is on the main page. |
 
 ## Environment
 
@@ -698,7 +701,7 @@ Roboto line heights are 1.17 times them (`source/UsageGlance.mc`).
 | List rows | up to 3, the first at y 120, 90 px apart: a rectangle at x 62, 330 × 80, radius 16, fill ROW, the current row with a 2 px ROW_CURRENT outline; the name at baseline +35, 25 px medium, white; the signal at baseline +64, 20 px, LABEL |
 | List empty | center x, baseline 232, 32 px medium; the second line at baseline 268, 22 px, LABEL |
 | List hint | `START scans again`, center x, baseline 410, 20 px, LABEL |
-| Glance title | x 8, baseline 34, 22 px semibold |
+| Glance title | x 8, baseline 34, 22 px semibold (the glance rows are scaled by D47) |
 | Glance bar | x 8, y 58, 196 × 12, radius 6 |
 | Glance SoC | x 218, baseline 72, 32 px semibold |
 | Glance rate | x 218, baseline 102, 19 px |
@@ -1197,7 +1200,9 @@ BMS.
 
 ### WP11: Glance
 
-**Scope:** `source/BatteryGlance.mc` and the glance wiring in `App.mc`.
+**Scope:** `source/BatteryGlance.mc` and the glance wiring in `App.mc`;
+from the WP11 questions, the deletion of `source/Placeholder.mc` and a new
+`source-mock/BatteryGlanceTest.mc`.
 
 **After:** the glance draws a `GlanceModel` from `Stored.glanceSource()`
 with S5's layout, inset 17.5% on the right like token-pressure's glance.
@@ -1846,3 +1851,19 @@ rewrote the plan to match, in place:
   cycle count.
 - **Accepted as drawn:** medium weight below about 30 px (D45), and BACK
   handled in `onBack` (D46).
+
+### 22 October 2026, WP11 questions
+
+- **Q1, S5's glance layout doesn't fit the 17.5% inset.** In the
+  simulator, S5 as written hides the SoC column under the round edge, and
+  squeezing only its x positions makes the rate run into the line. Ruled
+  D47: x positions, widths, and font sizes scale by 0.825 with the
+  baselines kept; nothing overlaps or touches the edge. The owner checks
+  the margins on the watch, which draws the glance mid-screen.
+- **Q2, `empty`'s place.** Ruled D48: the line's place.
+- **Q3, the title's color.** Ruled D49: LABEL.
+- **Q4, `Placeholder.mc`.** Its view has had no caller since WP10, and its
+  glance has none after WP11, while it costs glance memory: WP11 deletes
+  it, and the WP10 DEFERRED line about it goes.
+- **Q5, glance tests.** WP11 adds `source-mock/BatteryGlanceTest.mc` for
+  the layout arithmetic and a draw of each S4 model off screen.
