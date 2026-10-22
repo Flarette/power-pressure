@@ -150,6 +150,7 @@ review.
 | D33 | The complication: ID 0, access `public`, long label `Battery SoC`, short label `BATT`, the launcher icon's battery as its SVG icon, `glancePreview="true"`, and a `faceIt` default text of `Battery SoC`. Its value is the glance's SoC as a string such as `80%`, or null when nothing is chosen, there's no snapshot, or the estimate has stopped. The manifest's `minApiLevel` becomes 4.2.3, which `onInactive`, `onActive`, and complications need. |
 | D34 | `Reading` adds the cycle count, the balancing bits (bit 0 is cell 1, cells 1 to 32), the cell count, and the temperatures in tenths of a degree Celsius, `raw - 2731`. |
 | D35 | The list's rows are the advertisements `Links.keeps` accepts, merged by `equals`, each with the signal of its latest advertisement, sorted strongest first. Three rows fit; swipes scroll. |
+| D36 | A stopped estimate's word stands alone on its line, larger and centered (`alone` true), whatever its state: R17's "the state word alone" means what it means in R19 and R34, R27's layout. A stopped `Discharging` or `Charging` page has no triangle, watts, or line 2. |
 
 ## Environment
 
@@ -1050,16 +1051,17 @@ with nothing chosen.
 `source/GlanceModel.mc`, `source/Palette.mc`'s `ACTION` and `LIVE_DOT`,
 and their tests.
 
-**After:** the WP17 building blocks, R14, R16, R24, R27, R31 to R38, and
-D28. `Pages.page`, `Pages.details`, `Pages.list`, and `Glances.glance` are
+**After:** the WP17 building blocks, R14, R16, R24, R27, R31 to R38, D28,
+and D36. `Pages.page`, `Pages.details`, `Pages.list`, and `Glances.glance` are
 pure, and nothing the glance reaches refers to `Reading`, `Status`, or
 `Pages`. While a reading exists, the SoC and watts come from it, the state
 from D16, and the time left from the cycle with `live` appended (R4), in
 LIVE, TRYING, LOST, and STUCK alike; the dot says which.
 
 **Tests, red first:** one test per row of S3 (P1 to P16, E1 to E4, L1 to L3)
-and S4 (G1 to G8), asserting every field the row names. The old rows'
-tests go.
+and S4 (G1 to G8), asserting every field the row names, and a page from
+X6 at 20:00 with `Discharging` gray and alone (D36). The old rows' tests
+go.
 
 ### WP8: Session
 
@@ -1656,3 +1658,13 @@ rewrote the plan to match, in place:
   colors, and only those, as WP13 was allowed to with `Reading`.
 - **The order.** The main sequence is WP14, WP15, WP17, WP8, WP10, WP11,
   WP18, and WP12; WP8 waits for WP16 and WP10 for WP9.
+
+### 22 October 2026, WP14's stopped word
+
+- **WP14 deviation 4, a stopped word that isn't Full, Empty, or
+  Disconnected.** WP14 read R17's "the state word alone" as R27's set, so
+  a stopped `Discharging` page has `alone` false, with no watts and no line
+  2. Ruled as D36: every stopped word stands alone, larger and centered.
+  R19 and R34 use "the word alone" for R27's layout, and the gray `Full`
+  screen the owner approved is drawn that way. WP17 implements and tests it
+  with X6; WP14's code stands until WP17 rewrites the page model.
