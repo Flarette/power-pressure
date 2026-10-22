@@ -1217,3 +1217,19 @@ The owner accepted every recommendation:
   `ComplicationPublisher` permission and a `complications` resource. Only
   watch faces and Face It can show them. How the value stays current
   between app opens, and what it shows after 12 h, go back to the owner.
+
+### 22 October 2026, complication rulings
+
+- **Q21:** a background service woken every 15 min republishes the
+  projected SoC from Storage, with no Bluetooth. R7 changes for this only:
+  no background Bluetooth. The SDK doesn't say whether a background
+  service may publish complications, so the first build checks it; if it
+  can't, the complication updates only when the app or glance runs.
+- **Q22:** from 12 h after the last snapshot, the complication publishes
+  no value.
+- **Q23:** the owner plans to use the store face Glance Ultra
+  (MobileDriveway, `1bed8f69-2e34-46e4-9786-3166fa3c6ab2`), and Face It
+  for testing. Its store page lists the Venu 3 and, since version 1.31,
+  shows any third-party complication through a `Custom Complication`
+  setting, with the value "shown as is". So the app publishes a short
+  string, such as `80%`, rather than a number and a unit.
