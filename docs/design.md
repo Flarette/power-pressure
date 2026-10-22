@@ -82,9 +82,9 @@ direction, because the center text already shows the direction.
 
 | SoC | Ring |
 |---|---|
-| Above 40% | Green |
-| 15% to 40% | Orange |
-| Below 15% | Red |
+| Above 30% | Green |
+| 10% to 30% | Orange |
+| Below 10% | Red |
 
 **State.** Only the state word and its triangle carry a state color, chosen
 so it doesn't clash with the zones: blue for `Charging` and `Full`, violet
@@ -123,7 +123,7 @@ arrow characters.
 | Live, charging | green `● Live` | `60%`, `Charging · 548 W`, `Full in 2 h 30 min` | `27.40 V · 20.00 A` |
 | Live, full | green `● Live` | `100%`, `Full` | `28.40 V · 0.14 A` |
 | Live, disconnected | green `● Live` | `64%`, `Disconnected` | `26.40 V · 0.00 A` |
-| Live, low | green `● Live` | `12%` on a red ring, `Discharging · 225 W`, `1 h 42 min left` | `25.60 V · 8.80 A` |
+| Live, low | green `● Live` | `8%` on a red ring, `Discharging · 225 W`, `1 h 8 min left` | `25.60 V · 8.80 A` |
 | Replies missed | orange `● Live` | The latest reading, frozen | The latest voltage and current, frozen |
 | Opening, searching | orange `● Updated 2 h ago` | `25%`, `Discharging · 197 W`, `4 h 7 min left`, in muted colors | |
 | Not found | red `● Updated 20 min ago` | `35%`, `Discharging · 197 W`, `5 h 47 min left`, in full colors | |
@@ -215,6 +215,35 @@ The rate is the cycle's rate as a share of the nominal capacity per hour:
 `-6.0%/h` at 7.54 A from 125.00 Ah, `+16.0%/h` at 20 A. It's hidden for
 `Full`, `Empty`, and `Disconnected`, and from 12 h, when the projection has
 stopped.
+
+## Complication
+
+The app publishes the SoC as a Connect IQ complication, so a watch face can
+show it. The Venu 3 supports this (API 4.2.0): an app may publish up to four
+complications, and watch faces subscribe to them.
+
+| Field | Value |
+|---|---|
+| Value | The SoC the glance would show, as a number: the live reading while live, the projection otherwise |
+| Unit | `%` |
+| Long label | `Battery SoC` |
+| Short label | `BATT` |
+| Icon | The launcher icon's battery, as a 40 × 40 SVG |
+| Access | Public, so Face It faces can use it |
+
+It's also the glance's preview in a glance folder. A watch face that
+supports it can launch the app when you hold the complication.
+
+Open, with the owner:
+
+- How the value stays current between app opens. The app publishes while
+  it's open. A background service woken every 15 min could republish the
+  projection from Storage with no Bluetooth; the SDK doesn't say whether a
+  background service may publish, so that needs a test.
+- What it shows from 12 h after the last snapshot, when the page turns
+  gray. A watch face can't gray a number out.
+- Which watch faces show it. The SDK names Connect IQ watch faces and Face
+  It; it doesn't say whether Garmin's built-in faces do.
 
 ## Finding the BMS
 
@@ -630,7 +659,7 @@ Decisions 1 to 21 were made on 21 October 2026, and 22 to 32 on 22 October
 | - | The glance shows the current BMS, titled with its name, not `Battery`. |
 | - | The glance shows the rate in percent per hour under the SoC, smaller and gray. |
 | 9 | Full colors under 60 min, then muted. A gap of more than 12 h starts a new cycle. Decision 17 replaced the fixed 6 h limit. |
-| 10 | Ring zones: green above 40%, orange from 15% to 40%, red below 15%. |
+| 10 | Replaced by 36. |
 | 11 | State word colors: blue for `Charging` and `Full`, violet for `Discharging`, blue-gray for `Disconnected`. |
 | 13 | Replaced by 23 and 24. |
 | 14 | Replaced by 27. The name stays on top when more than one BMS has been chosen. |
@@ -655,4 +684,6 @@ Decisions 1 to 21 were made on 21 October 2026, and 22 to 32 on 22 October
 | 33 | `Empty` mirrors `Full`: 0% while not charging reads `0%` and `Empty`, the word alone, live or projected. A discharging projection that reaches empty shows `Empty` until 12 h after the snapshot. |
 | 34 | At 12 h after the last snapshot, the projection stops and turns gray, keeping the SoC and state it had then, with the word alone. No `Projected empty at` or `No estimate after 12 h` lines. |
 | 35 | A page with no data yet, the main page of a BMS just chosen or Details before the first reading, shows `Connecting...` and nothing else. |
+| 36 | Ring zones: green above 30%, orange from 10% to 30%, red below 10%. |
+| 37 | The app publishes the SoC as a public complication for watch faces. How it stays current and what it shows after 12 h are open. |
 

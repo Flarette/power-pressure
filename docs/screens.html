@@ -86,6 +86,11 @@
     after the list opens.</p>
   <div class="grid" id="lists"></div>
 
+  <h2>Complication</h2>
+  <p>The SoC, published for watch faces. How a face draws it is up to the face; this one is an example. The icon is
+    the launcher icon's battery.</p>
+  <div class="grid" id="complications"></div>
+
   <h2>Glance</h2>
   <p>The glance shows the current BMS. It reads stored data only and never uses Bluetooth. 303 × 164 px.</p>
   <div class="grid" id="glances"></div>
@@ -103,7 +108,7 @@
   const DOT = { green: "#34c759", orange: "#ff9f0a", red: "#ff453a" }, LABEL = "#9a9aa0";
   const FONT = 'font-family="system-ui, -apple-system, Roboto, sans-serif"';
 
-  const zoneOf = soc => soc > 40 ? "ok" : soc >= 15 ? "low" : "crit";
+  const zoneOf = soc => soc > 30 ? "ok" : soc >= 10 ? "low" : "crit";
   // Freshness tier: 0 = full colors, 1 = muted, 2 = gray.
   const colors = (s) => {
     if (s.tier === 2) return { ring: GRAY.ring, dir: GRAY.text, num: GRAY.text, line2: GRAY.text };
@@ -113,7 +118,7 @@
 
   document.getElementById("palette").innerHTML = `
     <tr><th></th><th>Under 60 min</th><th>60 min to 12 h</th><th>From 12 h</th></tr>
-    ${[["Ring, above 40%", ZONE.ok], ["Ring, 15% to 40%", ZONE.low], ["Ring, below 15%", ZONE.crit],
+    ${[["Ring, above 30%", ZONE.ok], ["Ring, 10% to 30%", ZONE.low], ["Ring, below 10%", ZONE.crit],
        ["Words Charging and Full", DIR.chg], ["Words Discharging and Empty", DIR.dis], ["Word Disconnected", DIR.disc], ["Numbers and watts", TEXT]]
       .map(([label, [full, muted]]) => `<tr><td>${label}</td>
         <td><span class="chip" style="background:${full}"></span></td>
@@ -250,7 +255,7 @@
       note: "A BMS just chosen, with no snapshot yet. Same screen as Details before its first reading. The first connection may show the watch's one-time pairing dialog." },
     { title: "Live, discharging", dir: "dis", soc: 37, live: true, dot: "green",
       line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
-      note: "Step 1. 37% is in the orange zone. Polls every 5 s." },
+      note: "Step 1. 37% is in the green zone, above 30%. Polls every 5 s." },
     { title: "Live, charging", dir: "chg", soc: 60, live: true, dot: "green",
       line1: ["Charging", "548 W"], line2: "Full in 2 h 30 min", foot: ["27.40 V · 20.00 A"],
       note: "Step 8. A straight-line time to full, so it ignores the slower end of a charge." },
@@ -260,9 +265,9 @@
     { title: "Live, disconnected", dir: "disc", soc: 64, live: true, dot: "green",
       line1: ["Disconnected"], line2: "", foot: ["26.40 V · 0.00 A"],
       note: "Below 99% with no current: nothing is connected, since the inverter alone draws 1.2 A." },
-    { title: "Live, low", dir: "dis", soc: 12, live: true, dot: "green",
-      line1: ["Discharging", "225 W"], line2: "1 h 42 min left", foot: ["25.60 V · 8.80 A"],
-      note: "Below 15% the ring turns red." },
+    { title: "Live, low", dir: "dis", soc: 8, live: true, dot: "green",
+      line1: ["Discharging", "225 W"], line2: "1 h 8 min left", foot: ["25.60 V · 8.80 A"],
+      note: "Below 10% the ring turns red; from 10% to 30% it's orange." },
     { title: "Replies missed", dir: "dis", soc: 37, live: true, dot: "orange",
       line1: ["Discharging", "197 W"], line2: "6 h 7 min left", foot: ["26.08 V · 7.54 A"],
       note: "2 replies in a row missed, as when you step aside from the BMS. The values freeze on the latest reading; no message." },
@@ -341,10 +346,28 @@
     { title: "No BMS", soc: null, note: "Before a BMS is chosen." },
   ];
 
+  // An example watch face with the SoC complication under the time.
+  function face(f) {
+    const icon = `<g transform="translate(176 318)">
+      <rect x="1.5" y="6.5" width="31" height="17" rx="3" fill="none" stroke="#ffffff" stroke-width="3"/>
+      <rect x="33" y="11" width="4" height="8" rx="1" fill="#ffffff"/>
+      <rect x="5" y="10" width="${24 * f.soc / 100}" height="10" rx="1" fill="${DOT.green}"/></g>`;
+    return `<svg class="watch" viewBox="0 0 454 454" role="img" aria-label="${f.title}">
+      ${text(227, 250, 120, "#ffffff", "10:42", 'font-weight="300"')}
+      ${text(227, 140, 26, LABEL, "Wed 22")}
+      ${icon}${text(258, 343, 30, "#ffffff", `${f.soc}%`, 'font-weight="500" text-anchor="start"').replace('text-anchor="middle" ', "")}</svg>`;
+  }
+
+  const faces = [
+    { title: "On a watch face", soc: 80,
+      note: "The complication's value and icon, here under the time. Live while the app is open; between opens it depends on the open question in design.md." },
+  ];
+
   const figure = (svg, s) => `<figure>${svg}<figcaption><b>${s.title}</b>${s.note}</figcaption></figure>`;
   document.getElementById("screens").innerHTML = screens.map(s => figure(screen(s), s)).join("");
   document.getElementById("details").innerHTML = detailPages.map(d => figure(details(d), d)).join("");
   document.getElementById("lists").innerHTML = lists.map(l => figure(list(l), l)).join("");
+  document.getElementById("complications").innerHTML = faces.map(f => figure(face(f), f)).join("");
   document.getElementById("glances").innerHTML = glances.map(g => figure(glance(g), g)).join("");
 
   // Place each direction triangle and connection dot just left of its measured text.
