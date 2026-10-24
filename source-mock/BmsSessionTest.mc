@@ -585,6 +585,29 @@ function sessionNamesNamelessRowsInTheOrderFound(logger as Logger) as Boolean {
     }
 }
 
+// D18, D35, and D43: a row takes its latest advertisement's name, a missing one included; only a reported name renames
+// a saved BMS.
+(:test)
+function sessionNamesARowByItsLatestAdvertisement(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var run = new SessionRun(true);
+        run.session.openList();
+        run.found("JBD-Old", -50, "hX");
+        run.found("JBD-1", -60, "h1");
+        var ok = CycleCases.equal(logger, SessionCases.entries(run.session), "JBD-Old -50; JBD-1 -60 current");
+        run.found(null, -40, "hX");
+        run.found(null, -61, "h1");
+        ok = CycleCases.equal(logger, SessionCases.entries(run.session), "BMS 1 -40; JBD-1 -61 current") && ok;
+        ok = CycleCases.equal(logger, StoreCases.listed(run.store), "1=JBD-1") && ok;
+        run.session.choose(0);
+        return CycleCases.equal(logger, StoreCases.listed(run.store), "1=JBD-1; 2=BMS 1") && ok;
+    } finally {
+        box.restore();
+    }
+}
+
 // R33 and D8
 (:test)
 function sessionWaits10sInTheListWithNoRow(logger as Logger) as Boolean {

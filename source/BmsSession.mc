@@ -561,12 +561,10 @@ class BmsSession {
             var sighting = sightings[i];
             if (handle.equals(sighting.handle)) {
                 sighting.rssi = rssi;
+                sighting.name = name;
                 var key = sighting.key;
-                if (name != null && !name.equals(sighting.name)) {
-                    sighting.name = name;
-                    if (key != null) {
-                        takeName(key, name);
-                    }
+                if (key != null) {
+                    takeName(key, name);
                 }
                 return;
             }
