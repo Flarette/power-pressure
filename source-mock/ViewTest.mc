@@ -140,6 +140,33 @@ function batteryViewKeepsTheLastLiveBmsUntilAFallbackAnswers(logger as Logger) a
     }
 }
 
+// R1, D7, and D28: after the 60 s save, the page still counts this session once. Across both sessions the battery falls
+// 90 from 80.00 Ah in 1,265 s, so 79.10 Ah lasts 7910 × 1265 / 90 s, 30.9 h.
+(:test)
+function batteryViewCountsTheSessionOnceAfterItsSave(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var earlier = new Snapshot(SessionClock.utcAt(0) - 1200, 8000, 10000, 80, -1000, 2600, STATE_DISCHARGING);
+        new BmsStore().saveCycle("1", [earlier] as Array<Snapshot>);
+        var run = new SessionRun(true);
+        var view = new BatteryView(run.session, run.store, run.clock);
+        run.connect();
+        run.reply(SessionCases.frame(-1000, 7900, 79));
+        run.to(59000);
+        run.reply(SessionCases.frame(-1000, 7800, 78));
+        run.at(60000);
+        var ok = SessionCases.saved(logger, run.store, "1", 2, null);
+        run.to(65000);
+        run.reply(SessionCases.frame(-1000, 7910, 79));
+        ok = ViewCases.drew(logger, ViewCases.texts(view), "1 d 7 h left", true) && ok;
+        run.session.close();
+        return ViewCases.drew(logger, ViewCases.texts(view), "1 d 7 h left", true) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
 // D43: slot 0 is the first row's rectangle, from (62, 120).
 (:test)
 function listViewTapsTheRowsItDrewUntilItDrawsAgain(logger as Logger) as Boolean {

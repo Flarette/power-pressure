@@ -244,9 +244,10 @@ class PowerPressureApp extends Application.AppBase {
             return;
         }
         published = reading;
+        // D7
         var source = Stored.glanceSource();
         if (source != null) {
-            send(Complication.value(source[0], Cycle.append(source[1], live), live.time));
+            send(Complication.value(source[0], Cycle.append(session.cycle(), live), live.time));
         }
     }
 

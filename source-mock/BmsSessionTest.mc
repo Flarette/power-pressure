@@ -167,6 +167,19 @@ module SessionCases {
     function documentAfterReply(elapsed as Number) as Array<Number> {
         return [SessionClock.utcAt(elapsed), 720, 1000, 72, -377, 5888, STATE_DISCHARGING] as Array<Number>;
     }
+
+    // A reply from a 26.00 V, 100.00 Ah battery of 8 cells with both outputs on and no sensors, with its checksum summed
+    // here rather than by Jbd.checksum.
+    function frame(current as Number, remaining as Number, soc as Number) as ByteArray {
+        var payload = [0x0A, 0x28, (current >> 8) & 0xFF, current & 0xFF, (remaining >> 8) & 0xFF, remaining & 0xFF,
+            0x27, 0x10, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, soc, 0x03, 0x08, 0x00]b;
+        var sum = payload.size();
+        for (var i = 0; i < payload.size(); i++) {
+            sum += payload[i];
+        }
+        var checksum = 0x10000 - sum;
+        return [0xDD, 0x03, 0x00, payload.size()]b.addAll(payload).addAll([checksum >> 8, checksum & 0xFF, 0x77]b);
+    }
 }
 
 // R13, R36, and D37

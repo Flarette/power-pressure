@@ -230,6 +230,16 @@ class BmsSession {
         return shown;
     }
 
+    // key()'s cycle at session start, to which the pages and the complication append liveSnapshot() (D7, D28): its
+    // stored cycle until this session's first reading. From the first save on, the stored cycle holds the session.
+    function cycle() as Array<Snapshot> {
+        if (latest != null) {
+            return base;
+        }
+        var key = shown;
+        return key != null ? store.cycle(key) : [] as Array<Snapshot>;
+    }
+
     // This session's latest reading (R35).
     function reading() as Reading or Null {
         return latest;

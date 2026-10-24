@@ -335,12 +335,11 @@ class BatteryView extends WatchUi.View {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
         dc.setAntiAlias(true);
-        var key = session.key();
-        var cycle = key != null ? store.cycle(key) : [] as Array<Snapshot>;
+        var cycle = session.cycle();
         var now = clock.nowUtc();
         if (page == 0) {
             drawMain(dc, Pages.page(session.status(), session.reading(), session.liveSnapshot(), cycle, now,
-                nameOf(key)));
+                nameOf(session.key())));
         } else {
             drawDetails(dc, Pages.details(session.status(), session.reading(), session.liveSnapshot(), cycle, now));
         }
