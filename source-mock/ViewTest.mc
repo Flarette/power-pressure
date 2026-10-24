@@ -49,8 +49,8 @@ module ViewCases {
     }
 }
 
-// Draws on an off-screen Dc and records each text. Dc can't be extended, so callers cast this through Object; the
-// methods are those the views call.
+// Draws on an off-screen Dc and records each text. It wraps a Dc rather than extending one, so callers cast it through
+// Object; the methods are those the views call.
 (:test)
 class RecordingDc {
     var texts as Array<String> = [] as Array<String>;

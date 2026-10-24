@@ -60,8 +60,8 @@ class BmsSession {
     private var store as BmsStore;
     private var clock as Clock;
 
-    // R14: the BMS the pages show, and the one the link connects to. They differ only while a fallback (R36) hasn't
-    // answered.
+    // R14: shown is the BMS the pages show; target is the one the link was last asked to connect to, whose replies
+    // are this session's. A fallback (R36) sets target and leaves shown until its first reading.
     private var shown as String or Null = null;
     private var target as String or Null = null;
 
