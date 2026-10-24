@@ -117,8 +117,9 @@ choose a ninth.
 2. Select **Edit**, then **Add**, and select **Power Pressure**.
 
 The glance shows the current BMS's name, its SoC, how fast the SoC changes in percent per hour, the
-time left or a state such as `Full`, and how old the data is. It reads `No BMS yet` until you choose
-a BMS, and `No data yet` until the app has received a reading from it.
+time left or a state such as `Full`, and how old the data is. It reads `No BMS yet` until the app
+has received a first reading from a BMS that you chose, and `No data yet` while the current BMS has
+no saved data.
 
 ## Show the SoC on a watch face
 
