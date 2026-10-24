@@ -1274,6 +1274,9 @@ can show.
 
 ### WP19: External audit fixes
 
+**Done** at `835d179`, `fd3eda8`, `3f7d97e`, `a0ae012`, and `d861789`, with
+fix `fbb1de5`.
+
 **Scope:** `source/BmsSession.mc`, `source/BatteryView.mc`, the publish
 path in `source/App.mc`, `source/Link.mc`, `source/BleLink.mc`,
 `source-mock/MockLink.mc`, `source-mock/FakeLink.mc`, `source/Format.mc`,
@@ -2095,3 +2098,23 @@ them, one commit each, with the balancing count.
   `8 cells`. S3 gains E5 and S6 the count's format.
 - **Watch test.** Until WP19 lands, A2 can show on the watch as time left
   jumping about a minute into a session; it isn't a new bug.
+
+### 24 October 2026, WP19 landed
+
+- **WP19 landed** as five commits, `835d179` to `d861789`, one per item;
+  each failing test failed first, and `make test` passes 290 tests. The
+  Codex review scored it 9.75 with one nit: the session's comment said
+  the shown and target BMS differ only during a fallback, though they
+  also differ while searching and after a session ends. The orchestrator
+  corrected it in `fbb1de5`, with a test comment that claimed, unmeasured,
+  that `Dc` can't be extended.
+- **Tests that changed with the rulings:** the two fallback tests now
+  expect `key()` to stay on the current BMS through the fallback's
+  connect (R14). `mockReplayAnswersOnlyTheBasicRequest` is gone: with
+  `requestBasic()` (D51), no test can send another command.
+- **`App.publish` reads `cycle()`** with no failing test first, as the
+  triage expected.
+- **The release** in `bin/release/` is rebuilt from `fbb1de5` (47,580 B,
+  no warnings). Because `BleLink` changed, the owner's watch check is to
+  open the app and see `Live`. `docs/watch-test.md` gains R41 and the
+  fallback's page rule (R14).

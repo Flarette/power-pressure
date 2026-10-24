@@ -91,6 +91,8 @@ Lines that start with "When it happens" describe conditions not to cause on purp
 - [ ] **R37** Swipe up: the Details page shows the temperatures, the remaining and nominal capacity,
   the cycle count, the balancing cells, and the charge and discharge switches, and they match the
   JBD app.
+- [ ] **R41** When it happens: while more cells balance than fit under Balancing, the Details page
+  shows how many instead, such as `8 cells`.
 - [ ] **R14** A swipe up or down switches between the main page and the Details page. With one BMS
   chosen, no name shows on top.
 - [ ] **R16** When it happens: while live, an active protection or a switched-off charge or
@@ -155,6 +157,7 @@ Lines that start with "When it happens" describe conditions not to cause on purp
 - [ ] **R36** Checkable only with a second BMS that you've chosen. The app connects to the current
   BMS as soon as a search hears it. If the current BMS isn't heard within 2 s and the other chosen
   BMS is, the app starts connecting to that one at 2 s; with several heard, to the most recently
-  used. Outside the list, the app never connects to a BMS that you haven't chosen.
+  used. Until that BMS sends its first reading, the pages keep showing the current BMS, with its
+  name and values (R14). Outside the list, the app never connects to a BMS that you haven't chosen.
 - [ ] **R39** Checkable only with nine BMSes. Choosing a ninth drops the least recently used chosen
   BMS: it no longer connects on its own, and its estimate is gone.
