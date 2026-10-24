@@ -36,7 +36,8 @@ don't read `docs/`.
   alternative it tried or rejected. Then it ends its turn and waits.
 - **Edits** match the surrounding code's naming, idiom, and comment density.
   Comments state constraints and invariants, not what the next line does.
-- **Commit:** every gate green, exactly one commit, local only, history
+- **Commit:** every gate green, exactly one commit unless the entry says
+  otherwise, local only, history
   untouched. The message follows the owner's rules: an imperative,
   capitalized subject of 50 characters or fewer with no trailing period,
   completing "If applied, this commit will ___"; a blank line; a body
@@ -80,7 +81,7 @@ on 22 October 2026.
 | R11 | Only the state word and its triangle carry a state color: blue for `Charging` and `Full`, violet for `Discharging` and `Empty`, blue-gray for `Disconnected`. Watts and other numbers are white, muted, or gray by freshness. |
 | R12 | The watch never receives a BMS's address, so a saved BMS is keyed by a counter (D29) and matched by its saved `ScanResult`: a scan result that `equals` the saved one is the same BMS. Screens show the name. With only one battery in range, it's unproven that a second JBD battery wouldn't match; the owner fixes that if it happens. |
 | R13 | Discovery keeps advertisements that list service `FF00` or whose name starts with `JBD-`, and saves each one's `ScanResult`. Connecting always scans first: the app takes the scan result that matches the page's BMS (R12) and calls `pairDevice` on it with the scan still running, then stops the scan once connected. It never calls `pairDevice` on a stored result. |
-| R14 | The pages show the current BMS, the last one that was live. Its name is on top only when more than one BMS has been chosen. Swiping up or down moves between the main page and the Details page (R37); only the current BMS connects. |
+| R14 | The pages show the current BMS, the last one that was live. A BMS the app falls back to (R36) shows only from its first reading, which makes it current (D37); a BMS chosen in the list shows at once (R33). Its name is on top only when more than one BMS has been chosen. Swiping up or down moves between the main page and the Details page (R37); only the current BMS connects. |
 | R15 | Removed on 22 October 2026: version 1 has no `Forget` (R39). |
 | R16 | While live, an active protection bit or a switched-off output replaces voltage and current on the bottom line, in red. Estimates never show it. |
 | R17 | At 12 h after the last snapshot, the projection stops where it was and turns gray: the SoC and state it had at 12 h, the state word alone, no watts, no time left. |
@@ -107,6 +108,7 @@ on 22 October 2026.
 | R38 | A page with no data, the main page of a BMS with no snapshot yet or the Details page before this session's first reading, shows `Connecting...` and nothing else but the page dots. |
 | R39 | The app keeps up to 8 chosen BMSes and drops the least recently used, with its cycle, when a ninth is chosen. |
 | R40 | The app publishes the SoC as a public complication, a string such as `80%`, for watch faces: Glance Ultra in use, Face It for testing. It publishes with every reading while open; a background service woken every 15 min republishes the projection from Storage, with no Bluetooth. From 12 h after the last snapshot it publishes no value. |
+| R41 | A balancing list too wide for its Details column shows how many cells are balancing instead, such as `8 cells`. |
 
 ### Orchestrator defaults
 
@@ -121,7 +123,7 @@ review.
 | D4 | The BLE link is an interface typedef with three implementations: `BleLink` `(:live)`, `MockLink` `(:mock)`, and `FakeLink` `(:test)`. |
 | D5 | Screen text is English, in code. Only the app name and the complication's two labels, which the system shows and the resource compiler requires as string resources, live in `strings.xml`. |
 | D6 | Storage keys: `bmses` holds `[key, name]` pairs, most recently used first; `scan-<key>` holds one BMS's handle, to recognize it in scans and never to connect to; `cycle-<key>` holds its snapshots; `last` holds the current BMS's key. Every load validates its value; a snapshot with an unknown state or a non-number field is dropped. |
-| D7 | Every 60 s while live, the session saves `Cycle.append(cycle at session start, session snapshot)` as the cycle, so a crash loses at most a minute and the glance always sees the session. |
+| D7 | Every 60 s while live, the session saves `Cycle.append(cycle at session start, session snapshot)` as the cycle, so a crash loses at most a minute and the glance always sees the session. The pages and the complication append the session snapshot to that same cycle at session start, `BmsSession.cycle()`, never to the saved cycle, which already holds it. |
 | D8 | Timings: poll every 5 s, one request at a time; a request with no reply in 3 s is resent, and resends continue until a reply comes or the connection drops; the dot turns orange after 2 missed replies in a row and red 10 s after trying began (the search's start, or the first missed reply); the auto-switch waits 2 s for the current BMS; the list reads `No BMS found` after 10 s; Bluetooth counts as stuck 5 s after a profile registration or a scan-state change that isn't confirmed; the background service runs every 15 min. |
 | D9 | Fonts are vector Roboto through `Graphics.getVectorFont`, as in token-pressure's `source/Draw.mc`. |
 | D10 | A probe build measured the watch facts in WP3; WP13 retires it (D30). |
@@ -141,7 +143,7 @@ review.
 | D25 | `Cycle.estimate` never divides by zero: a nominal capacity of 0 or less gives a null estimate, and a rate that is still 0 after D22, or one whose sign disagrees with the state (both only from a stored snapshot whose state disagrees with its current), projects flat with null watts, time left, and rate per hour, until it stops at 12 h. `Snapshot.fromArray` also rejects a nominal of 0 or less. |
 | D26 | Durations: under 24 h they're rounded to the nearest minute, with a floor of `1 min`, so a time under 30 s reads `1 min left`. From 24 h they're rounded to the nearest hour: 2 d 3 h 50 min reads `2 d 4 h left`. A rounding that reaches the next unit moves to it: 23 h 59 min 30 s reads `1 d left`. |
 | D27 | Format edge rules: a rate rounds half away from zero to one decimal and keeps its sign, and a rate that rounds to zero reads `0.0%/h`. `ellipsize` returns `...` alone when nothing else fits, even if the dots are wider than the space; callers give a line at least that wide. Arithmetic on durations never overflows a 32-bit Number. |
-| D28 | Page and glance edges: a BMS with no snapshot yet gets the main page `Connecting...` (R38), and its glance shows the title and `No data yet` as `empty`. The glance with nothing chosen shows `No BMS yet`. Every ALERT foot is bold, and the line under it is LABEL, bold. `live` is appended to the cycle whenever it isn't null, whatever the status. The top line reads `Live` whenever the page shows this session's reading, `Last seen <age>` when the estimate has stopped, and `Updated <age>` otherwise. |
+| D28 | Page and glance edges: a BMS with no snapshot yet gets the main page `Connecting...` (R38), and its glance shows the title and `No data yet` as `empty`. The glance with nothing chosen shows `No BMS yet`. Every ALERT foot is bold, and the line under it is LABEL, bold. `live` is appended to the cycle at session start (D7) whenever it isn't null, whatever the status. The top line reads `Live` whenever the page shows this session's reading, `Last seen <age>` when the estimate has stopped, and `Updated <age>` otherwise. |
 | D29 | Saved-BMS details. A counter key is the smallest positive whole number not already used as a saved key, as a decimal string such as `"1"`. `BMS <n>` takes the smallest `n` that no saved BMS is named. Choosing a BMS matches its handle against the saved ones with `equals` first: a match keeps its key and takes any reported name. A ninth BMS drops the least recently used one with its `scan-` and `cycle-` keys. Going live makes a BMS current and most recently used. `list()` drops anything but pairs of two strings; `cycle(key)` drops snapshots that `fromArray` rejects; `currentKey()` is null unless `last` names a saved BMS. The `scan-` prefix lives only in `BmsStore.mc`. |
 | D21 | `BleLink` keeps the `Device` that `pairDevice` returned, unpairs an earlier device before pairing another, reports scan results only while a scan is wanted, and acts on a GATT or connection callback only when `owns` says it's for that device (probe question 8: the same object every time). It reports profile registration and scan-state confirmations to its listener, for R32. It starts with a no-op `SilentListener`, since monkeyc needs some class to define the listener methods. |
 | D30 | WP13 retires the probe: it deletes `source-probe/`, `probe.jungle`, and the `probe` target, and gate 4 goes. The probe's answers are in the errata, and git keeps its code. |
@@ -149,7 +151,7 @@ review.
 | D32 | The 12 h boundary: an estimate stops at an elapsed time of exactly 12 h or more. `Cycle.append`'s new-cycle rule stays a gap of more than 12 h. |
 | D33 | The complication: ID 0, access `public`, long label `Battery SoC`, short label `BATT`, the launcher icon's battery as its SVG icon, `glancePreview="true"`, and a `faceIt` default text of `Battery SoC`. Its value is the glance's SoC as a string such as `80%`, or null when nothing is chosen, there's no snapshot, or the estimate has stopped. The manifest's `minApiLevel` becomes 4.2.3, which `onInactive`, `onActive`, and complications need. |
 | D34 | `Reading` adds the cycle count, the balancing bits (bit 0 is cell 1, cells 1 to 32), the cell count, and the temperatures in tenths of a degree Celsius, `raw - 2731`. |
-| D35 | The list's rows are the advertisements `Links.keeps` accepts, merged by `equals`, each with the signal of its latest advertisement, sorted strongest first. Three rows fit; swipes scroll. |
+| D35 | The list's rows are the advertisements `Links.keeps` accepts, merged by `equals`, each with the signal and the name of its latest advertisement, a missing name included (D43), sorted strongest first. Three rows fit; swipes scroll. |
 | D36 | A stopped estimate's word stands alone on its line, larger and centered (`alone` true), whatever its state: R17's "the state word alone" means what it means in R19 and R34, R27's layout. A stopped `Discharging` or `Charging` page has no triangle, watts, or line 2. |
 | D37 | The store's order is use, and use is going live: a newly chosen BMS goes last, a re-chosen one keeps its place and its saved handle, and only `setCurrent` reorders. `setCurrent` with an unsaved key changes nothing. A ninth choice drops from the end until 8 remain, then adds the new one. A key that leaves the list, or a counter key handed to a new BMS, never stays in `last`. |
 | D38 | `Format.capacity` rounds each value from 10 mAh to the nearest 0.1 Ah, half up, as `nearest` does for durations: 10044 reads `100.4`, 10045 reads `100.5`. |
@@ -165,6 +167,7 @@ review.
 | D48 | The glance's `empty` text (`No BMS yet`, `No data yet`) takes the line's place: x as the bar, the line's baseline, the line's size, regular, LABEL. |
 | D49 | The glance title is LABEL, as the BMS name is on the main page. |
 | D50 | The glance's rate must fit the 70 px between its x and the inset's edge: when the one-decimal text is wider, it drops the decimal (`+100%/h`); if that is still wider, it is cut with `...`. |
+| D51 | The link's one request is `requestBasic()`, R26's read written to FF02 without response. No `Link` takes command bytes, so the app can't express another command (R26). |
 
 ## Environment
 
@@ -299,7 +302,7 @@ class Reading {
     // WP13 extends initialize with the four new fields, in this order.
 }
 
-// WP3, source/Link.mc; WP13 changes LinkListener
+// WP3, source/Link.mc; WP13 changes LinkListener; WP19 replaces write with requestBasic
 typedef Handle as BluetoothLowEnergy.ScanResult or String;  // String in mock and test builds
 typedef Link as interface {
     function setListener(listener as LinkListener) as Void;
@@ -307,7 +310,7 @@ typedef Link as interface {
     // pairDevice on a fresh scan result; the scan keeps running (R13).
     function connect(handle as Handle) as Void;
     function enableNotifications() as Void;      // writes the CCCD on FF01
-    function write(bytes as ByteArray) as Void;  // to FF02, without response
+    function requestBasic() as Void;             // R26's read to FF02, without response (D51)
     function release() as Void;                  // stop scanning, unpairDevice
 };
 module Links {
@@ -377,6 +380,7 @@ module Format {
     function temperatures(tenths as Array<Number>) as String;  // "35.7 · 33.4 · 33.7 °C"
     function capacity(remaining as Number, nominal as Number) as String;  // "100.4 / 140.0 Ah"
     function balancing(bits as Number, cells as Number) as String;  // "Cells 3, 5", "Off"
+    function balancingCount(bits as Number, cells as Number) as String;  // "8 cells" (R41); WP19
     function onOff(on as Boolean) as String;          // "On", "Off"
     function signal(rssi as Number) as String;        // "-58 dBm"
     function percent(soc as Number) as String;        // "80%", for the glance and complication
@@ -430,6 +434,7 @@ class DetailsModel {  // WP17
     var capacity as String or Null;
     var cycles as String or Null;
     var balancing as String or Null;
+    var balancingCount as String or Null;  // R41: drawn when balancing is wider than its column; WP19
     var charge as String or Null;      // "On", "Off"
     var discharge as String or Null;
     var valueColor as Number;
@@ -517,7 +522,9 @@ class BmsSession {  // implements LinkListener
     function closeList() as Void; // BACK in the list: searches for the current BMS again
     function tick() as Boolean;   // 1 s; true when a page should redraw
     function status() as Status;
-    function key() as String or Null;
+    function key() as String or Null;             // the BMS the pages show (R14); WP19
+    // key()'s cycle at session start: its stored cycle until this session's first reading (D7); WP19
+    function cycle() as Array<Snapshot>;
     function reading() as Reading or Null;        // this session's latest reading
     function liveSnapshot() as Snapshot or Null;  // the session's snapshot so far
     function listEntries() as Array<[String, Number, Boolean]>;
@@ -653,6 +660,7 @@ page; the ring as on the main page; values in the SoC's color.
 | E2 | E1 with balancing bits `0b10100` | as E1 | as E1 | as E1 | `Cells 3, 5` | as E1 |
 | E3 | TRYING, no reading | `connecting` true; nothing else | | | | |
 | E4 | E1 with temperature -52 and charge off | `-5.2 · 33.4 · 33.7 °C` | as E1 | as E1 | as E1 | `Off`, `On` |
+| E5 | E1 with balancing bits `0xFF` | as E1 | as E1 | as E1 | `Cells 1, 2, 3, 4, 5, 6, 7, 8`, count `8 cells`; drawn as `8 cells` (R41) | as E1 |
 
 **BMS list, `Pages.list`:**
 
@@ -723,13 +731,16 @@ Roboto line heights are 1.17 times them (`source/UsageGlance.mc`).
 - Capacity with one decimal: `100.4 / 140.0 Ah`.
 - Balancing: `Off` with no bit set, otherwise `Cells ` and the cell numbers
   joined by `, `: `Cells 3, 5`. Only bits below the cell count count.
+  When that is wider than its Details column, the count instead: `8 cells`,
+  or `1 cell` (R41).
 - Signal: `-58 dBm`; the current row adds ` · current`.
 - Percent for the glance and complication: `80%`.
 
 ## Work packages
 
 WP1 to WP7 and WP13 are done. The main sequence runs WP14, WP15, WP17,
-WP8, WP10, WP11, WP18, and WP12, in that order. Two lanes run beside it:
+WP8, WP10, WP11, WP18, and WP12, in that order, then WP19, the external
+audit's fixes. Two lanes run beside it:
 WP16 from now, and WP9 once WP14 and WP16 are on `v1`. A rework WP deletes the tests its
 change makes obsolete in the same commit, and its report names each one;
 its gate is `failed=0, errors=0`, not a fixed count.
@@ -1260,6 +1271,86 @@ can show.
 
 **Acceptance:** every gate passes, and `make sideload` produces the release
 `.prg`.
+
+### WP19: External audit fixes
+
+**Scope:** `source/BmsSession.mc`, `source/BatteryView.mc`, the publish
+path in `source/App.mc`, `source/Link.mc`, `source/BleLink.mc`,
+`source-mock/MockLink.mc`, `source-mock/FakeLink.mc`, `source/Format.mc`,
+`Pages.details` and `DetailsModel` in `source/PageModel.mc`, their tests,
+and the long-balancing line in `docs/DEFERRED.md`. WP19 lands as five
+commits, one per item below and in this order, each with every gate green.
+
+**After:**
+
+1. **Through a fallback, the pages keep the last live BMS (A1, R14).**
+   `key()` is the BMS the pages show. `search` sets it to the current BMS,
+   `choose` to the chosen one, and the first reading to the BMS that
+   answered; a fallback's connect (R36) leaves it. The connection target
+   is the session's own. `BatteryView` draws `key()`'s name and data, as
+   now.
+2. **One snapshot per session on the pages and the complication (A2, D7,
+   D28).** `cycle()` returns `key()`'s cycle at session start: its stored
+   cycle until this session's first reading, then the cycle `answer`
+   loaded. `BatteryView` passes it to `Pages.page` and `Pages.details`,
+   which keep appending `live`. `App.publish` appends `live` to it, with
+   the name from `Stored.glanceSource()` as now. `save` keeps writing
+   `Cycle.append(base, snapshot)`.
+3. **A row's name is its latest advertisement's (A3, D35, D43).** Every
+   merge in the list takes the advertisement's name, a missing one
+   included. A saved BMS is renamed only for a reported name (D18), as
+   now, and the row names apply D43's fallbacks.
+4. **The link can send only R26's read (A4, D51).** `write(bytes)` becomes
+   `requestBasic()` in `Link`, `BleLink`, `MockLink`, and `FakeLink`: each
+   sends or records `Jbd.REQUEST_BASIC`, and the session calls it.
+   `BleLink`'s write type, callback, and logging stay as they are.
+5. **A long balancing list shows its count (R41).**
+   `Format.balancingCount` returns `8 cells`, or `1 cell`. `Pages.details`
+   sets `balancingCount` beside `balancing`, null when balancing is `Off`,
+   and `BatteryView` draws the count when `balancing` is wider than its
+   column. The `Cells 1, ...` line leaves `docs/DEFERRED.md`.
+
+**Tests, red first,** each in its item's commit:
+
+1. A is current with 80% stored, B is chosen with 20% stored; `resume`
+   hears only B. At 2 s the session connects to B, and the real
+   `BatteryView` still draws A's name and `80`; after B's first reading
+   it draws B. A tap on B in the list draws B's page at once, before any
+   reading: `Connecting...` with no snapshot.
+2. On a 100 Ah battery, discharging: the previous session at 80.00 Ah,
+   1,200 s before this one; this session at 79.00 Ah at 0 s, 78.00 Ah just
+   before the 60 s save, and 79.10 Ah at 65 s. The page reads
+   `1 d 7 h left` before and after `close()`. `App.publish` moves to
+   `cycle()` too, for one source, with no red test: its value is the SoC
+   at the reading's own time, which the earlier snapshots don't change.
+3. An unsaved handle advertises `JBD-Old`, then no name: its row reads
+   `BMS 1`, and `choose` saves `BMS 1`. A saved BMS that advertises no
+   name keeps its saved name.
+4. The session's first request and a resend each call `requestBasic` once,
+   and `MockLink` answers `requestBasic` as it answered the basic read.
+   A test that sends any other command no longer compiles: delete it and
+   name it in the report.
+5. `balancingCount` for one and eight bits; `Pages.details` for S3's E5;
+   the view draws `8 cells` for E5 and `Cells 3, 5` for E2.
+
+The external audit's probes show one way to drive items 1 to 3:
+`auditPagesKeepLastLiveBmsUntilFallbackReads`,
+`auditAutosaveDoesNotChangeLiveCycle`, and
+`auditListUsesLatestNamelessAdvertisement` in
+`source-mock/audit/SessionAudit.mc`, with `source-mock/audit/AuditSupport.mc`,
+at commit `08e478c`. Read them with `git show 08e478c:<path>`. Port what
+helps into this repository's test files and idiom; add no
+`source-mock/audit/` folder, and don't port
+`auditReadOnlyLinkRejectsWriteCommands`, which item 4 makes impossible to
+compile.
+
+**Acceptance:** gates 1 to 3 pass after each commit. For item 5, gate 5:
+no scenario balances 8 cells, so edit `resources-mock/scenarios/e2.json`
+(E2, scenario 17) to all 8 cells balancing with its checksum recomputed, take
+`make shot SCENARIO=17 OUT=bin/shots/wp19-e5.png` after
+`make restart-sim`, with a tap on the glance and a swipe up inside
+`make hold-sim`, then restore the file byte for byte and leave it out of
+the commit.
 
 ## Out of scope: ask before touching
 
@@ -1965,3 +2056,42 @@ rewrote the plan to match, in place:
   - **A4, minor:** `Link.write` accepts any bytes, so a write-mode command
     compiles and reaches FF02; R26 allows only the basic read.
 - **Triage is stage 6**, after the owner compacts the conversation.
+
+### 24 October 2026, audit triage (stage 6)
+
+The owner accepted every finding and every proposal below. WP19 fixes
+them, one commit each, with the balancing count.
+
+- **A1 is a bug from an accepted choice.** WP8's accepted choice made
+  `key()` the BMS the session is for "from the moment a connect starts",
+  and WP10 drew the pages from it, so a fallback (R36) showed before it
+  was live, against R14. That choice is amended. `key()` is now the BMS
+  the pages show: the current BMS while searching and through a
+  fallback's connect, the BMS a tap chose (R33), and the BMS that answered
+  from its first reading. R14 says so. The audit's fix as written, to draw
+  the stored current BMS until any target's first reading, would also
+  have delayed a tap's page, against R33, so the session tracks the shown
+  BMS instead.
+- **A2 is a bug in what the plan left unsaid.** D7 saves the cycle at
+  session start with the session appended, and D28 appends `live` on the
+  pages; neither said which cycle the pages get. The view and
+  `App.publish` both read the saved cycle, which holds the session after
+  60 s, and appended it again. On the pages that can drop the history
+  (D13); the complication's value, the SoC at the reading's own time,
+  doesn't change, so its path moves only for one source. D7 and D28 now
+  name the cycle at session start, `BmsSession.cycle()`.
+  The audit proposed handing the models the full cycle and removing their
+  append; that amends D28 and rewrites the models' tests for the same
+  result, so the models keep their append.
+- **A3 is a local bug,** fixed as the audit proposed. D35 now says the
+  latest name counts, a missing one included. Probe v2 found the owner's
+  BMS sends its name in every advertisement, so a row that alternates
+  between its name and `BMS <n>` stays theoretical.
+- **A4 is a design gap,** fixed as the audit proposed, and recorded as
+  D51. It changes `BleLink`, so the release build needs a short watch
+  check: open the app and see `Live`.
+- **R41, the balancing count.** The owner answered the open question:
+  a balancing list too wide for its column shows the count, such as
+  `8 cells`. S3 gains E5 and S6 the count's format.
+- **Watch test.** Until WP19 lands, A2 can show on the watch as time left
+  jumping about a minute into a session; it isn't a new bug.
