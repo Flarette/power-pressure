@@ -271,7 +271,7 @@ class MockScenario {
 }
 
 // Replays a scenario as BleLink behaves (D21): it holds a scan and a connect until the registration, reports a BMS
-// only while a scan is wanted and the BMS isn't connected, answers only R26's request, in chunks of at most 20 bytes
+// only while a scan is wanted and the BMS isn't connected, answers each requestBasic in chunks of at most 20 bytes
 // (probe Q6), and after release() calls back only for scan-state changes and a registration still pending, as BleLink
 // can. With timed false, nothing runs until the caller calls run(), as unit tests can't wait for a Timer.
 (:mock)
@@ -343,8 +343,8 @@ class MockLink {
         }
     }
 
-    function write(bytes as ByteArray) as Void {
-        if (!connected || !same(bytes, Jbd.REQUEST_BASIC)) {
+    function requestBasic() as Void {
+        if (!connected) {
             return;
         }
         var count = scenario.frames.size();
@@ -506,18 +506,6 @@ class MockLink {
             var wait = events[0][0] - elapsed();
             timer.start(method(:fire), wait > MIN_WAIT_MS ? wait : MIN_WAIT_MS, false);
         }
-    }
-
-    private function same(a as ByteArray, b as ByteArray) as Boolean {
-        if (a.size() != b.size()) {
-            return false;
-        }
-        for (var i = 0; i < a.size(); i++) {
-            if (a[i] != b[i]) {
-                return false;
-            }
-        }
-        return true;
     }
 }
 

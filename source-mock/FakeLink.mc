@@ -31,8 +31,8 @@ class FakeLink {
     }
 
     // R26
-    function write(bytes as ByteArray) as Void {
-        calls.add(same(bytes, Jbd.REQUEST_BASIC) ? "request" : "write " + bytes);
+    function requestBasic() as Void {
+        calls.add("request");
     }
 
     function release() as Void {
@@ -63,17 +63,5 @@ class FakeLink {
         if (confirms) {
             events().onScanState(on, true);
         }
-    }
-
-    private function same(bytes as ByteArray, expected as ByteArray) as Boolean {
-        if (bytes.size() != expected.size()) {
-            return false;
-        }
-        for (var i = 0; i < bytes.size(); i++) {
-            if (bytes[i] != expected[i]) {
-                return false;
-            }
-        }
-        return true;
     }
 }

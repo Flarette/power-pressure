@@ -75,14 +75,14 @@ class BleLink extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
-    function write(bytes as ByteArray) as Void {
+    function requestBasic() as Void {
         var characteristic = characteristicOf(writer);
         if (characteristic == null) {
             failed("write", "no FF02");
             return;
         }
         try {
-            characteristic.requestWrite(bytes, {:writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT});
+            characteristic.requestWrite(Jbd.REQUEST_BASIC, {:writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT});
         } catch (e instanceof Lang.Exception) {
             failed("FF02 requestWrite", e.getErrorMessage());
         }

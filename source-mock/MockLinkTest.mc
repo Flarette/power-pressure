@@ -172,7 +172,7 @@ class ReplayListener extends RecordingListener {
     private function request() as Void {
         if (requests > 0) {
             requests--;
-            link.write(Jbd.REQUEST_BASIC);
+            link.requestBasic();
         }
     }
 }
@@ -455,7 +455,7 @@ function mockReleaseCancelsWhatIsPending(logger as Logger) as Boolean {
     replying.run(found + scenario.delay("connect"));
     replying.enableNotifications();
     replying.run(ready);
-    replying.write(Jbd.REQUEST_BASIC);
+    replying.requestBasic();
     replying.release();
     replying.run(60000);
     return CycleCases.equal(logger, replyingListener.text(),
@@ -489,7 +489,7 @@ function mockReplayDeliversNoEventBeforeItsDelay(logger as Logger) as Boolean {
     link.enableNotifications();
     at += scenario.delay("ready");
     ok = MockCases.arrives(logger, link, listener, at, "ready") && ok;
-    link.write(Jbd.REQUEST_BASIC);
+    link.requestBasic();
     at += scenario.delay("reply");
     return MockCases.arrives(logger, link, listener, at, "frame 20+20+5") && ok;
 }
@@ -621,30 +621,6 @@ function mockScenarioParseRejectsACycleThatAppendSplits(logger as Logger) as Boo
 }
 
 (:test)
-function mockReplayAnswersOnlyTheBasicRequest(logger as Logger) as Boolean {
-    var scenario = MockCases.load(logger, MockCases.P2);
-    if (scenario == null) {
-        return false;
-    }
-    var link = new MockLink(scenario, false);
-    var listener = new RecordingListener();
-    link.setListener(listener);
-    link.scan(true);
-    var found = scenario.delay("register") + scenario.delay("found");
-    link.run(found);
-    link.scan(false);
-    link.connect("l8s");
-    var connected = found + scenario.delay("connect");
-    link.run(connected);
-    link.enableNotifications();
-    link.run(connected + scenario.delay("ready"));
-    link.write([0xDD, 0xA5, 0x04, 0x00, 0xFF, 0xFC, 0x77]b);
-    link.run(60000);
-    return CycleCases.equal(logger, listener.text(), "registered true; scan true true; found " + MockCases.NAME
-        + " -58; scan false true; connected; ready");
-}
-
-(:test)
 function mockReplayDeliversEventsDueTogetherInTheirOrder(logger as Logger) as Boolean {
     var scenario = MockCases.load(logger, MockCases.L2);
     if (scenario == null) {
@@ -677,7 +653,7 @@ function mockReplayStopsAFrameAtRelease(logger as Logger) as Boolean {
     link.run(connected);
     link.enableNotifications();
     link.run(connected + scenario.delay("ready"));
-    link.write(Jbd.REQUEST_BASIC);
+    link.requestBasic();
     link.run(60000);
     return CycleCases.equal(logger, listener.text(), "registered true; scan true true; found " + MockCases.NAME
         + " -58; scan false true; connected; ready; chunk 20; scan false true");

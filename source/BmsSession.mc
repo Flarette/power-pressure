@@ -458,7 +458,7 @@ class BmsSession {
     private function send() as Void {
         pending = true;
         sentAt = clock.nowMs();
-        link.write(Jbd.REQUEST_BASIC);
+        link.requestBasic();
     }
 
     // D7, D37, and R14

@@ -12,7 +12,7 @@ typedef Link as interface {
     // pairDevice on a fresh scan result; the scan keeps running (R13).
     function connect(handle as Handle) as Void;
     function enableNotifications() as Void;      // writes the CCCD on FF01
-    function write(bytes as ByteArray) as Void;  // to FF02, without response
+    function requestBasic() as Void;             // R26's read to FF02, without response (D51)
     function release() as Void;                  // stop scanning, unpairDevice
 };
 
