@@ -223,7 +223,7 @@ function sessionStopsTheScanOnlyOnceConnected(logger as Logger) as Boolean {
     }
 }
 
-// R36
+// R14 and R36
 (:test)
 function sessionSwitchesAt2sToTheMostRecentlyUsedBmsHeard(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -240,7 +240,7 @@ function sessionSwitchesAt2sToTheMostRecentlyUsedBmsHeard(logger as Logger) as B
         ok = CycleCases.equal(logger, run.session.key(), "1") && ok;
         run.at(2000);
         ok = CycleCases.equal(logger, run.link.take(), "connect h2") && ok;
-        ok = CycleCases.equal(logger, run.session.key(), "2") && ok;
+        ok = CycleCases.equal(logger, run.session.key(), "1") && ok;
         ok = SessionCases.status(logger, run, STATUS_TRYING) && ok;
         run.found("JBD-1", -40, "h1");
         return CycleCases.equal(logger, run.link.take(), "") && ok;
@@ -249,7 +249,7 @@ function sessionSwitchesAt2sToTheMostRecentlyUsedBmsHeard(logger as Logger) as B
     }
 }
 
-// R36
+// R14 and R36
 (:test)
 function sessionSwitchesToAChosenBmsFirstHeardAfter2s(logger as Logger) as Boolean {
     var box = new Sandbox();
@@ -264,7 +264,7 @@ function sessionSwitchesToAChosenBmsFirstHeardAfter2s(logger as Logger) as Boole
         run.to(3500);
         run.found("JBD-2", -70, "h2");
         ok = CycleCases.equal(logger, run.link.take(), "connect h2") && ok;
-        return CycleCases.equal(logger, run.session.key(), "2") && ok;
+        return CycleCases.equal(logger, run.session.key(), "1") && ok;
     } finally {
         box.restore();
     }

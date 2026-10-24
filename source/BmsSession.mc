@@ -60,7 +60,10 @@ class BmsSession {
     private var store as BmsStore;
     private var clock as Clock;
 
-    private var bms as String or Null = null;
+    // R14: the BMS the pages show, and the one the link connects to. They differ only while a fallback (R36) hasn't
+    // answered.
+    private var shown as String or Null = null;
+    private var target as String or Null = null;
 
     // R32
     private var registerSince as Number or Null;
@@ -164,6 +167,7 @@ class BmsSession {
         }
         var entry = listed[row];
         var key = store.choose(entry[0], entry[1]);
+        shown = key;
         closeRows();
         tryingSince = clock.nowMs();
         connect(key, entry[1]);
@@ -221,8 +225,9 @@ class BmsSession {
         return STATUS_TRYING;
     }
 
+    // R14
     function key() as String or Null {
-        return bms;
+        return shown;
     }
 
     // This session's latest reading (R35).
@@ -318,7 +323,7 @@ class BmsSession {
             return;
         }
         takeName(key, name);
-        if (key.equals(bms)) {
+        if (key.equals(shown)) {
             connect(key, handle);
             return;
         }
@@ -381,7 +386,7 @@ class BmsSession {
 
     // R36
     private function search() as Void {
-        bms = store.currentKey();
+        shown = store.currentKey();
         searching = true;
         searchSince = clock.nowMs();
         heard = {} as Dictionary<String, Handle>;
@@ -407,7 +412,7 @@ class BmsSession {
 
     // R13. BleLink unpairs before every pair.
     private function connect(key as String, handle as Handle) as Void {
-        bms = key;
+        target = key;
         searching = false;
         heard = {} as Dictionary<String, Handle>;
         paired = true;
@@ -446,13 +451,14 @@ class BmsSession {
         link.write(Jbd.REQUEST_BASIC);
     }
 
-    // D7 and D37
+    // D7, D37, and R14
     private function answer(reading as Reading) as Void {
-        var key = bms;
+        var key = target;
         if (key == null) {
             return;
         }
         if (latest == null) {
+            shown = key;
             store.setCurrent(key);
             base = store.cycle(key);
             savedAt = clock.nowMs();
@@ -472,7 +478,7 @@ class BmsSession {
 
     // D7
     private function save() as Void {
-        var key = bms;
+        var key = target;
         var snapshot = liveSnapshot();
         if (key == null || snapshot == null) {
             return;

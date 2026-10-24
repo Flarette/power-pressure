@@ -13,6 +13,131 @@ module ViewCases {
         var bitmap = Graphics.createBufferedBitmap({:width => 8, :height => 8}).get() as BufferedBitmap;
         return bitmap.getDc();
     }
+
+    // The texts view draws in one update, each once per pass of its weight.
+    function texts(view as BatteryView) as Array<String> {
+        var dc = new RecordingDc();
+        view.onUpdate(dc as Object as Dc);
+        return dc.texts;
+    }
+
+    // Whether texts hold text, as drawn says.
+    function drew(logger as Logger, texts as Array<String>, text as String, drawn as Boolean) as Boolean {
+        var found = false;
+        for (var i = 0; i < texts.size(); i++) {
+            found = found || texts[i].equals(text);
+        }
+        if (found != drawn) {
+            logger.error((drawn ? "didn't draw <" : "drew <") + text + "> among " + texts);
+        }
+        return found == drawn;
+    }
+
+    // A discharging snapshot of a 100 Ah battery at the session clock's start.
+    function discharging(remaining as Number, soc as Number) as Snapshot {
+        return new Snapshot(SessionClock.utcAt(0), remaining, 10000, soc, -1000, 2600, STATE_DISCHARGING);
+    }
+}
+
+// Draws on an off-screen Dc and records each text. Dc can't be extended, so callers cast this through Object; the
+// methods are those the views call.
+(:test)
+class RecordingDc {
+    var texts as Array<String> = [] as Array<String>;
+    private var dc as Dc;
+
+    function initialize() {
+        dc = ViewCases.dc();
+    }
+
+    function setColor(foreground as Number, background as Number) as Void {
+        dc.setColor(foreground, background);
+    }
+
+    function clear() as Void {
+        dc.clear();
+    }
+
+    function setAntiAlias(on as Boolean) as Void {
+        dc.setAntiAlias(on);
+    }
+
+    function setPenWidth(width as Number) as Void {
+        dc.setPenWidth(width);
+    }
+
+    function getTextWidthInPixels(text as String, font as FontType) as Number {
+        return dc.getTextWidthInPixels(text, font);
+    }
+
+    function getFontHeight(font as FontType) as Number {
+        return dc.getFontHeight(font);
+    }
+
+    function drawText(x as Numeric, y as Numeric, font as FontType, text as String, justification as Number) as Void {
+        texts.add(text);
+        dc.drawText(x, y, font, text, justification);
+    }
+
+    function drawArc(x as Numeric, y as Numeric, radius as Numeric, direction as ArcDirection, start as Numeric,
+            end as Numeric) as Void {
+        dc.drawArc(x, y, radius, direction, start, end);
+    }
+
+    function fillCircle(x as Numeric, y as Numeric, radius as Numeric) as Void {
+        dc.fillCircle(x, y, radius);
+    }
+
+    function fillPolygon(points as Array<Point2D>) as Void {
+        dc.fillPolygon(points);
+    }
+}
+
+// R14, R33, R36, and R38: through a fallback's connect the pages keep the last live BMS until the fallback answers;
+// a BMS chosen in the list shows at once.
+(:test)
+function batteryViewKeepsTheLastLiveBmsUntilAFallbackAnswers(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(2);
+        var store = new BmsStore();
+        store.saveCycle("1", [ViewCases.discharging(8000, 80)] as Array<Snapshot>);
+        store.saveCycle("2", [ViewCases.discharging(2000, 20)] as Array<Snapshot>);
+        var run = new SessionRun(true);
+        var view = new BatteryView(run.session, run.store, run.clock);
+        run.session.resume();
+        run.to(500);
+        run.found("JBD-2", -50, "h2");
+        run.at(2000);
+        var ok = CycleCases.equal(logger, run.link.take(), "scan on, connect h2");
+        var texts = ViewCases.texts(view);
+        ok = ViewCases.drew(logger, texts, "JBD-1", true) && ok;
+        ok = ViewCases.drew(logger, texts, "80", true) && ok;
+        ok = ViewCases.drew(logger, texts, "JBD-2", false) && ok;
+        run.link.events().onConnected();
+        run.link.events().onReady();
+        run.reply(JbdFrames.REPLY);
+        texts = ViewCases.texts(view);
+        ok = ViewCases.drew(logger, texts, "JBD-2", true) && ok;
+        ok = ViewCases.drew(logger, texts, "72", true) && ok;
+        ok = ViewCases.drew(logger, texts, "JBD-1", false) && ok;
+
+        SessionCases.seed(2);
+        Storage.deleteValue("cycle-2");
+        var tap = new SessionRun(true);
+        view = new BatteryView(tap.session, tap.store, tap.clock);
+        tap.session.resume();
+        ok = ViewCases.drew(logger, ViewCases.texts(view), "80", true) && ok;
+        tap.session.openList();
+        tap.found("JBD-2", -50, "h2");
+        ok = CycleCases.equal(logger, SessionCases.entries(tap.session), "JBD-2 -50") && ok;
+        tap.session.choose(0);
+        texts = ViewCases.texts(view);
+        ok = ViewCases.drew(logger, texts, "Connecting...", true) && ok;
+        return ViewCases.drew(logger, texts, "80", false) && ok;
+    } finally {
+        box.restore();
+    }
 }
 
 // D43: slot 0 is the first row's rectangle, from (62, 120).
