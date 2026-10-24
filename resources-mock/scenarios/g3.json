@@ -1,0 +1,5 @@
+{
+  "bmses": [
+    {"name": "JBD-SP16S020-L8S", "handle": "l8s", "chosen": true, "cycle": [[1200, 7500, 12500, 60, 2000, 2740]]}
+  ]
+}

@@ -1,0 +1,5 @@
+<strings>
+    <string id="AppName" scope="glance">Power Pressure</string>
+    <string id="ComplicationLong">Battery SoC</string>
+    <string id="ComplicationShort">BATT</string>
+</strings>
