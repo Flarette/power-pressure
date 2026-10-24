@@ -54,6 +54,7 @@ class DetailsModel {
     var capacity as String or Null;
     var cycles as String or Null;
     var balancing as String or Null;
+    var balancingCount as String or Null;  // R41: drawn when balancing is too wide for its column
     var charge as String or Null;
     var discharge as String or Null;
     var valueColor as Number;
@@ -142,7 +143,10 @@ module Pages {
         model.temperatures = temperatures.size() == 0 ? null : Format.temperatures(temperatures);
         model.capacity = Format.capacity(reading.remaining, reading.nominal);
         model.cycles = reading.cycles.toString();
-        model.balancing = Format.balancing(reading.balancing, reading.cells);
+        var balancing = Format.balancing(reading.balancing, reading.cells);
+        model.balancing = balancing;
+        // R41
+        model.balancingCount = balancing.equals("Off") ? null : Format.balancingCount(reading.balancing, reading.cells);
         model.charge = Format.onOff(reading.chargeOn);
         model.discharge = Format.onOff(reading.dischargeOn);
         return model;

@@ -33,6 +33,16 @@ module ViewCases {
         return found == drawn;
     }
 
+    // The texts of BMS 1's Details page, live with these balancing bits on 8 cells.
+    function details(balancing as Number) as Array<String> {
+        var run = new SessionRun(true);
+        var view = new BatteryView(run.session, run.store, run.clock);
+        view.show(1);
+        run.connect();
+        run.reply(SessionCases.frame(-1000, 7900, 79, balancing));
+        return texts(view);
+    }
+
     // A discharging snapshot of a 100 Ah battery at the session clock's start.
     function discharging(remaining as Number, soc as Number) as Snapshot {
         return new Snapshot(SessionClock.utcAt(0), remaining, 10000, soc, -1000, 2600, STATE_DISCHARGING);
@@ -152,16 +162,31 @@ function batteryViewCountsTheSessionOnceAfterItsSave(logger as Logger) as Boolea
         var run = new SessionRun(true);
         var view = new BatteryView(run.session, run.store, run.clock);
         run.connect();
-        run.reply(SessionCases.frame(-1000, 7900, 79));
+        run.reply(SessionCases.frame(-1000, 7900, 79, 0));
         run.to(59000);
-        run.reply(SessionCases.frame(-1000, 7800, 78));
+        run.reply(SessionCases.frame(-1000, 7800, 78, 0));
         run.at(60000);
         var ok = SessionCases.saved(logger, run.store, "1", 2, null);
         run.to(65000);
-        run.reply(SessionCases.frame(-1000, 7910, 79));
+        run.reply(SessionCases.frame(-1000, 7910, 79, 0));
         ok = ViewCases.drew(logger, ViewCases.texts(view), "1 d 7 h left", true) && ok;
         run.session.close();
         return ViewCases.drew(logger, ViewCases.texts(view), "1 d 7 h left", true) && ok;
+    } finally {
+        box.restore();
+    }
+}
+
+// R41: S3's E5 balances all 8 cells, a list too wide for its column; E2's two cells fit.
+(:test)
+function batteryViewCountsTheBalancingCellsOnlyWhenTheirListIsTooWide(logger as Logger) as Boolean {
+    var box = new Sandbox();
+    try {
+        SessionCases.seed(1);
+        var ok = ViewCases.drew(logger, ViewCases.details(0xFF), "8 cells", true);
+        var e2 = ViewCases.details(0x14);
+        ok = ViewCases.drew(logger, e2, "Cells 3, 5", true) && ok;
+        return ViewCases.drew(logger, e2, "2 cells", false) && ok;
     } finally {
         box.restore();
     }

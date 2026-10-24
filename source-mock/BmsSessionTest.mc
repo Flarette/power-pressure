@@ -168,11 +168,12 @@ module SessionCases {
         return [SessionClock.utcAt(elapsed), 720, 1000, 72, -377, 5888, STATE_DISCHARGING] as Array<Number>;
     }
 
-    // A reply from a 26.00 V, 100.00 Ah battery of 8 cells with both outputs on and no sensors, with its checksum summed
-    // here rather than by Jbd.checksum.
-    function frame(current as Number, remaining as Number, soc as Number) as ByteArray {
+    // A reply from a 26.00 V, 100.00 Ah battery of 8 cells with both outputs on and no sensors, with its checksum
+    // summed here rather than by Jbd.checksum. balancing has bit 0 for cell 1 (D34).
+    function frame(current as Number, remaining as Number, soc as Number, balancing as Number) as ByteArray {
         var payload = [0x0A, 0x28, (current >> 8) & 0xFF, current & 0xFF, (remaining >> 8) & 0xFF, remaining & 0xFF,
-            0x27, 0x10, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, soc, 0x03, 0x08, 0x00]b;
+            0x27, 0x10, 0x00, 0x10, 0x00, 0x00, (balancing >> 8) & 0xFF, balancing & 0xFF, (balancing >> 24) & 0xFF,
+            (balancing >> 16) & 0xFF, 0x00, 0x00, 0x10, soc, 0x03, 0x08, 0x00]b;
         var sum = payload.size();
         for (var i = 0; i < payload.size(); i++) {
             sum += payload[i];

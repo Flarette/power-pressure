@@ -72,7 +72,8 @@ module ModelCases {
             "connecting" => model.connecting, "ringFill" => model.ringFill, "ringColor" => model.ringColor,
             "dot" => model.dot, "top" => model.top, "temperatures" => model.temperatures,
             "capacity" => model.capacity, "cycles" => model.cycles, "balancing" => model.balancing,
-            "charge" => model.charge, "discharge" => model.discharge, "valueColor" => model.valueColor
+            "balancingCount" => model.balancingCount, "charge" => model.charge, "discharge" => model.discharge,
+            "valueColor" => model.valueColor
         } as Dictionary<String, Object or Null>;
     }
 
@@ -204,7 +205,8 @@ module DetailsCases {
             "connecting" => false, "dot" => ModelCases.DOT_LIVE, "top" => "Live",
             "ringFill" => 80, "ringColor" => ModelCases.GREEN,
             "temperatures" => "35.7 · 33.4 · 33.7 °C", "capacity" => "100.4 / 140.0 Ah", "cycles" => "16",
-            "balancing" => "Off", "charge" => "On", "discharge" => "On", "valueColor" => ModelCases.WHITE
+            "balancing" => "Off", "balancingCount" => null, "charge" => "On", "discharge" => "On",
+            "valueColor" => ModelCases.WHITE
         } as Dictionary<String, Object or Null>;
     }
 
@@ -212,7 +214,8 @@ module DetailsCases {
     function connecting(dot as Number or Null) as Dictionary<String, Object or Null> {
         return {
             "connecting" => true, "dot" => dot, "top" => null, "ringFill" => 0, "temperatures" => null,
-            "capacity" => null, "cycles" => null, "balancing" => null, "charge" => null, "discharge" => null
+            "capacity" => null, "cycles" => null, "balancing" => null, "balancingCount" => null, "charge" => null,
+            "discharge" => null
         } as Dictionary<String, Object or Null>;
     }
 }
@@ -613,6 +616,17 @@ function s3E2NamesTheBalancingCells(logger as Logger) as Boolean {
     var model = DetailsCases.details(STATUS_LIVE, DetailsCases.reading(0x14, DetailsCases.TEMPERATURES, true));
     var expected = DetailsCases.e1();
     expected.put("balancing", "Cells 3, 5");
+    expected.put("balancingCount", "2 cells");
+    return ModelCases.checkDetails(logger, model, expected);
+}
+
+// R41
+(:test)
+function s3E5CountsTheBalancingCells(logger as Logger) as Boolean {
+    var model = DetailsCases.details(STATUS_LIVE, DetailsCases.reading(0xFF, DetailsCases.TEMPERATURES, true));
+    var expected = DetailsCases.e1();
+    expected.put("balancing", "Cells 1, 2, 3, 4, 5, 6, 7, 8");
+    expected.put("balancingCount", "8 cells");
     return ModelCases.checkDetails(logger, model, expected);
 }
 

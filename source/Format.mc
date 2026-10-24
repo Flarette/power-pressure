@@ -83,6 +83,17 @@ module Format {
         return text.length() == 0 ? "Off" : text;
     }
 
+    // R41: how many cells balancing() names.
+    function balancingCount(bits as Number, cells as Number) as String {
+        var count = 0;
+        for (var i = 0; i < cells && i < 32; i++) {
+            if ((bits & (1 << i)) != 0) {
+                count++;
+            }
+        }
+        return count == 1 ? "1 cell" : count + " cells";
+    }
+
     function onOff(on as Boolean) as String {
         return on ? "On" : "Off";
     }

@@ -262,6 +262,14 @@ function balancingIgnoresBitsFromTheCellCountOn(logger as Logger) as Boolean {
     return FormatCases.same(logger, "cell 1 of 40", Format.balancing(0x01, 40), "Cells 1") && ok;
 }
 
+// R41, S6, and D34: only bits below the cell count count, as for the list.
+(:test)
+function balancingCountReadsTheCellsBalancing(logger as Logger) as Boolean {
+    var ok = FormatCases.same(logger, "cell 5", Format.balancingCount(0x10, 8), "1 cell");
+    ok = FormatCases.same(logger, "cells 1 to 8", Format.balancingCount(0xFF, 8), "8 cells") && ok;
+    return FormatCases.same(logger, "cells 1 to 8 and bit 8 of 8", Format.balancingCount(0x1FF, 8), "8 cells") && ok;
+}
+
 (:test)
 function onOffReadsOnOrOff(logger as Logger) as Boolean {
     var ok = FormatCases.same(logger, "on", Format.onOff(true), "On");

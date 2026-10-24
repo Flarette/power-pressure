@@ -304,6 +304,8 @@ class BatteryView extends WatchUi.View {
 
     static const DETAILS_LABELS = ["Temperatures", "Capacity", "Cycles", "Balancing", "Charge", "Discharge"]
         as Array<String>;
+    // Balancing's index in DETAILS_LABELS and Layout.DETAILS.
+    static const BALANCING = 3;
     static const JOINER = " · ";
 
     private var session as BmsSession;
@@ -409,8 +411,15 @@ class BatteryView extends WatchUi.View {
             painter.center(dc, x, baseline, DETAILS_LABELS[i], Layout.DETAILS_LABEL_SIZE, WEIGHT_REGULAR,
                 Palette.LABEL, null);
             var box = painter.extent(baseline + Layout.VALUE_DROP, Layout.DETAILS_VALUE_SIZE);
+            var width = Layout.detailWidth(x, box[0], box[1]);
+            // R41
+            var count = model.balancingCount;
+            if (i == BALANCING && count != null
+                    && painter.width(dc, value, Layout.DETAILS_VALUE_SIZE, WEIGHT_MEDIUM) > width) {
+                value = count;
+            }
             painter.center(dc, x, baseline + Layout.VALUE_DROP, value, Layout.DETAILS_VALUE_SIZE, WEIGHT_MEDIUM,
-                model.valueColor, Layout.detailWidth(x, box[0], box[1]));
+                model.valueColor, width);
         }
     }
 
