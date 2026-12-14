@@ -150,3 +150,7 @@ software. For Glance Ultra's own instructions, see its
 
 Face It shows Power Pressure's complication as **Battery SoC**. Add it to a Face It face to see the
 SoC there. The exact menu names for this depend on the watch software.
+
+## License
+
+Power Pressure is released under the MIT License. See [LICENSE](LICENSE).
